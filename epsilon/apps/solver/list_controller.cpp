@@ -189,6 +189,10 @@ void ListController::resolveEquations() {
       Ion::CircuitBreaker::CheckpointType::Back);
   if (CircuitBreakerRun(checkpoint)) {
     using Error = SystemOfEquations::Error;
+    /* Periodic families of exact solutions are computed in the solving range,
+     * start with the default one. */
+    App::app()->system()->resetSolvingRanges();
+    App::app()->system()->useAutoSolvingRange(false);
     switch (App::app()->system()->exactSolve(App::app()->localContext())) {
       case Error::EquationUndefined:
         App::app()->displayWarning(I18n::Message::UndefinedEquation);
@@ -227,7 +231,9 @@ void ListController::resolveEquations() {
         return;
       }
       case Error::NoError: {
-        App::app()->openSolutionsController(false);
+        // Solutions of periodic families come with an interval button
+        App::app()->openSolutionsController(
+            App::app()->system()->usesSolvingInterval());
         return;
       }
     }

@@ -20,7 +20,7 @@ QUIZ_CASE(solver_error) {
   assert_solves_to_error({"0=0", "x*sqrt(sin(10))=0"}, EquationUndefined);
 
   setComplexFormatAndAngleUnit(Cartesian, Radian);
-  assert_solves_to_error("cos(x)=0", RequireApproximateSolution);
+  assert_solves_to_error("cos(x)=x", RequireApproximateSolution);
 
   assert_solves_to_error("x+y+z+a+b+c+d=0", TooManyVariables);
 
@@ -573,7 +573,7 @@ QUIZ_CASE(solver_symbolic_computation) {
   symbolStore.reset();
 
   PoincareTest::store("a", "0", symbolStore);
-  assert_solves_to_error("cos(πx)+cos(a)=0", RequireApproximateSolution,
+  assert_solves_to_error("cos(πx)+cos(a)=x", RequireApproximateSolution,
                          symbolStore);
   // Value of a was not ignored, which would have resulted in a NonLinearSystem
   symbolStore.reset();
@@ -584,5 +584,83 @@ QUIZ_CASE(solver_symbolic_computation) {
   symbolStore.reset();
 
   // Restore default preferences
+  setComplexFormatAndAngleUnit(Real, Radian);
+}
+
+/* Exact solutions of equations with exp, ln, trigonometric functions or
+ * rational powers, only available with symbolic computation. Periodic families
+ * are limited to the window [-10, 10]. */
+QUIZ_CASE(solver_transcendental) {
+  GlobalPreferences* preferences = GlobalPreferences::SharedGlobalPreferences();
+  bool casWasEnabled = preferences->casEnabled();
+  preferences->setCasEnabled(true);
+  setComplexFormatAndAngleUnit(Real, Radian);
+  /* Exact forms depend on the reduction, so solutions are compared with an
+   * approximation threshold. */
+  auto assert_solves_approx = [](const char* equation,
+                                 std::initializer_list<const char*> solutions) {
+    assert_solves_to({equation}, solutions, Poincare::EmptySymbolContext{},
+                     1e-9);
+  };
+
+  // Exponentials and logarithms
+  assert_solves_approx("e^x=5", {"x=ln(5)"});
+  assert_solves_approx("2^x=7", {"x=ln(7)/ln(2)"});
+  assert_solves_approx("π^x=e", {"x=1/ln(π)"});
+  assert_solves_approx("3e^(-x)=2", {"x=ln(3/2)"});
+  assert_solves_approx("e^(2x+1)=3", {"x=(ln(3)-1)/2"});
+  assert_solves_approx("ln(x)=3", {"x=e^3"});
+  assert_solves_approx("ln(2x+1)=2", {"x=(e^2-1)/2"});
+  assert_solves_approx("e^(x^2)=e", {"x=-1", "x=1"});
+  assert_solves_approx("e^(2x)-3e^x+2=0", {"x=0", "x=ln(2)"});
+  assert_solves_approx("e^x+e^(-x)=3", {"x=-ln((3+√(5))/2)", "x=ln((3+√(5))/2)"});
+  // No real solution
+  assert_solves_to_no_solution("e^x=-1");
+  assert_solves_to_no_solution("e^x=0");
+  assert_solves_to_no_solution("cos(x)=π");
+  assert_solves_to_no_solution("sin(x)=2");
+
+  // Trigonometric equations
+  assert_solves_approx("cos(x)=1/2", {"x=-7π/3", "x=-5π/3", "x=-π/3", "x=π/3",
+                                  "x=5π/3", "x=7π/3"});
+  assert_solves_approx("sin(x)=1", {"x=-3π/2", "x=π/2", "x=5π/2"});
+  assert_solves_approx("tan(x)=1", {"x=-11π/4", "x=-7π/4", "x=-3π/4", "x=π/4",
+                                "x=5π/4", "x=9π/4"});
+  assert_solves_approx("tan(x)=0", {"x=-3π", "x=-2π", "x=-π", "x=0", "x=π", "x=2π", "x=3π"});
+  assert_solves_approx("sin(x)=cos(x)", {"x=-11π/4", "x=-7π/4", "x=-3π/4", "x=π/4",
+                                     "x=5π/4", "x=9π/4"});
+  assert_solves_approx("cos(2x)=1/2", {"x=-11π/6", "x=-7π/6", "x=-5π/6", "x=-π/6", "x=π/6",
+                    "x=5π/6", "x=7π/6", "x=11π/6"});
+  assert_solves_approx("cos(x)^2=1/4", {"x=-5π/3", "x=-4π/3", "x=-2π/3", "x=-π/3", "x=π/3",
+                    "x=2π/3", "x=4π/3", "x=5π/3"});
+  assert_solves_approx("e^x*cos(x)=0", {"x=-5π/2", "x=-3π/2", "x=-π/2", "x=π/2", "x=3π/2",
+                    "x=5π/2"});
+
+  // The solving range of periodic families can be changed
+  assert_exact_solutions_in_range("cos(2x)=1/2", 0, 4, 3);
+  assert_exact_solutions_in_range("cos(2x)=1/2", -100, 100, 8);
+  assert_exact_solutions_in_range("cos(2x)=1/2", 0.1, 0.2, 0);
+
+  // Rational powers
+  assert_solves_approx("x^4=π", {"x=-π^(1/4)", "x=π^(1/4)"});
+  assert_solves_approx("x^4-5x^2+4=0", {"x=-2", "x=-1", "x=1", "x=2"});
+  assert_solves_approx("√(x)=π", {"x=π^2"});
+
+  // Not solvable with this method: still approximate
+  assert_solves_to_error("x*e^x=1", RequireApproximateSolution);
+  assert_solves_to_error("e^x=x", RequireApproximateSolution);
+  assert_solves_to_error("cos(x)=x", RequireApproximateSolution);
+  assert_solves_to_error("ln(x)+ln(x+1)=1", RequireApproximateSolution);
+
+  // Complex format: solutions that are not real may be missing
+  setComplexFormatAndAngleUnit(Cartesian, Radian);
+  assert_solves_to_error("e^x=-1", RequireApproximateSolution);
+  assert_solves_approx("e^x=5", {"x=ln(5)"});
+
+  // Without symbolic computation, the numeric solver is used
+  preferences->setCasEnabled(false);
+  assert_solves_to_error("e^x=5", RequireApproximateSolution);
+
+  preferences->setCasEnabled(casWasEnabled);
   setComplexFormatAndAngleUnit(Real, Radian);
 }

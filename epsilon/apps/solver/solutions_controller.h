@@ -45,7 +45,7 @@ class SolutionsController : public Escher::ViewController,
       int index,
       Escher::ButtonRowController::Position position) const override {
     assert(index == 0);
-    assert(solutionsAreApproximate());
+    assert(solutionsUseInterval());
     /* const_cast is valid here as long as a const SolutionsController is never
      * needed. */
     return const_cast<Escher::SimpleButtonCell*>(&m_searchIntervalCell);
@@ -227,7 +227,8 @@ class SolutionsController : public Escher::ViewController,
   constexpr static int k_numberOfEmptyCells = 2;
 
   void selectIntervalButton();
-  bool solutionsAreApproximate() const;
+  // True if an interval button lets the user change the solving interval
+  bool solutionsUseInterval() const;
   int definedVariablesMessageRow() const;
   I18n::Message noSolutionMessage();
 

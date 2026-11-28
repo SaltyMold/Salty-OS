@@ -64,6 +64,9 @@ enum class SolvingMethod : uint8_t {
   GeneralMonovariable,
   LinearSystem,
   PolynomialMonovariable,
+  /* Exact solutions of equations with exp, ln, trigonometric functions or
+   * rational powers. Periodic families are limited to a window. */
+  TranscendentalMonovariable,
 };
 
 struct EquationMetadata {

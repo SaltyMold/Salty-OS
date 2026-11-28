@@ -1,5 +1,9 @@
 #include "equation_solver.h"
 
+#include <algorithm>
+#include <cmath>
+
+#include <poincare/cas.h>
 #include <poincare/equation_solver/equation_solver.h>
 #include <poincare/helpers/polynomial.h>
 #include <poincare/numeric_solver/solver.h>
@@ -8,6 +12,8 @@
 #include <poincare/src/expression/advanced_reduction.h>
 #include <poincare/src/expression/approximation.h>
 #include <poincare/src/expression/dependency.h>
+#include <poincare/src/expression/integer.h>
+#include <poincare/src/expression/rational.h>
 #include <poincare/src/expression/list.h>
 #include <poincare/src/expression/matrix.h>
 #include <poincare/src/expression/number.h>
@@ -731,14 +737,878 @@ static SolverResult SolvePolynomial(const Tree* simplifiedEquationList,
           .equationMetadata = equationMetadata,
           .solutionMetadata = solutionMetadata};
 }
+
+/* Exact solving of some transcendental equations (exp, ln, cos, sin, tan,
+ * rational powers of the unknown...).
+ *
+ * The idea is to find a "kernel" K(x) (e.g. exp(2x), cos(3x+1), ln(x), x^4)
+ * such that the equation is a polynomial of degree <= 3 in y = K(x). The
+ * polynomial is solved exactly, then every real root y is inverted:
+ *   K(x) = y  <=>  g(x) = s*v + shift + period*k
+ * Solutions of periodic families are enumerated for the integers k such that
+ * the solution lies in the solving window. Every candidate is
+ * finally checked numerically against the original equation.
+ *
+ * This cannot solve every equation: equations needing special functions (e.g.
+ * x*e^x=1) or mixing several kernels are left to the approximate solver. */
+namespace Transcendental {
+
+constexpr int k_maxDepth = 3;
+constexpr int k_maxPeriodsPerBranch = 12;
+constexpr int k_maxSolutions = 8;
+constexpr int k_maxCandidates = 64;
+constexpr int k_maxKernels = 4;
+
+struct Context {
+  // Set when solutions might be missing (periodic families, complex roots)
+  bool incomplete = false;
+  // Solutions of periodic families are only computed in this window
+  double windowMin = -10.0;
+  double windowMax = 10.0;
+  // Set when a periodic family was enumerated in the window
+  bool usesWindow = false;
+};
+
+static double Approx(const Tree* e) {
+  return Approximation::To<double>(e, Approximation::Parameters{});
+}
+
+static const Tree* StackTop() {
+  return Tree::FromBlocks(SharedTreeStack->lastBlock());
+}
+
+static bool IsUnknown(const Tree* e) {
+  return e->isVar() && Variables::IsVariableWithId(e, 0);
+}
+
+static const Tree* FindUnknown(const Tree* e) {
+  for (const Tree* n : e->selfAndDescendants()) {
+    if (IsUnknown(n)) {
+      return n;
+    }
+  }
+  return nullptr;
+}
+
+static bool DependsOnUnknown(const Tree* e) { return FindUnknown(e) != nullptr; }
+
+/* Clone e and replace every subtree for which matcher returns a tree. The
+ * matcher must push exactly the replacement tree on the stack (or nothing). */
+template <typename Matcher>
+static TreeRef CloneAndReplace(const Tree* e, Matcher matcher) {
+  TreeRef clone = e->cloneTree();
+  Tree* node = clone;
+  while (node != clone->nextTree()) {
+    Tree* replacement = matcher(static_cast<const Tree*>(node));
+    if (replacement) {
+      node = node->moveTreeOverTree(replacement)->nextTree();
+    } else {
+      node = node->nextNode();
+    }
+  }
+  return clone;
+}
+
+// g = a*x + b with a and b independent of the unknown.
+static bool GetAffine(const Tree* g, const Tree* unknown, TreeRef* a,
+                      TreeRef* b) {
+  const Tree* mark = StackTop();
+  Tree* copy = g->cloneTree();
+  Tree* polynomial = PolynomialParser::Parse(copy, unknown);
+  if (!polynomial || Polynomial::Degree(polynomial) != 1) {
+    SharedTreeStack->dropBlocksFrom(mark);
+    return false;
+  }
+  TreeRef coefA, coefB;
+  size_t numberOfTerms = Polynomial::NumberOfTerms(polynomial);
+  const Tree* coefficient = Polynomial::LeadingCoefficient(polynomial);
+  for (size_t i = 0; i < numberOfTerms; i++) {
+    size_t exponent =
+        Polynomial::ExponentAtIndex(polynomial, static_cast<int>(i));
+    if (exponent == 1) {
+      coefA = coefficient->cloneTree();
+    } else if (exponent == 0) {
+      coefB = coefficient->cloneTree();
+    }
+    coefficient = coefficient->nextTree();
+  }
+  if (!coefA) {
+    SharedTreeStack->dropBlocksFrom(mark);
+    return false;
+  }
+  if (!coefB) {
+    coefB = (0_e)->cloneTree();
+  }
+  polynomial->removeTree();
+  if (DependsOnUnknown(coefA) || DependsOnUnknown(coefB)) {
+    SharedTreeStack->dropBlocksFrom(mark);
+    return false;
+  }
+  *a = coefA;
+  *b = coefB;
+  return true;
+}
+
+/* Multiply by variable^m so that no negative power of variable remains. */
+static TreeRef ClearNegativePowers(TreeRef e, const Tree* variable) {
+  int m = 0;
+  for (const Tree* n : e->selfAndDescendants()) {
+    if (n->isPow() && n->child(0)->treeIsIdenticalTo(variable) &&
+        Integer::Is<int>(n->child(1))) {
+      int exponent = Integer::Handler(n->child(1)).to<int>();
+      if (exponent < 0 && -exponent > m) {
+        m = -exponent;
+      }
+    }
+  }
+  if (m == 0) {
+    return e;
+  }
+  TreeRef mTree = Integer::Push(m);
+  return PatternMatching::CreateReduce(
+      KMult(KA, KPow(KB, KC)), {.KA = e, .KB = variable, .KC = mTree});
+}
+
+/* Push the list of the real roots (in variable) of an expression that is a
+ * polynomial of degree 1 to 3. Return an uninitialized ref (and push nothing)
+ * if it is not the case. */
+static TreeRef RealRootsOfPolynomial(const Tree* expression,
+                                     const Tree* variable) {
+  const Tree* mark = StackTop();
+  Tree* equation = expression->cloneTree();
+  SystematicReduction::DeepReduce(equation);
+  AdvancedReduction::DeepExpandAlgebraic(equation);
+  Dependency::DeepRemoveUselessDependencies(equation);
+  Tree* withoutDep = Dependency::SafeMain(equation)->cloneTree();
+  if (!Variables::HasVariable(withoutDep, variable)) {
+    // Constant equation
+    SharedTreeStack->dropBlocksFrom(mark);
+    return TreeRef();
+  }
+  Tree* polynomial = PolynomialParser::Parse(withoutDep, variable);
+  if (!polynomial) {
+    SharedTreeStack->dropBlocksFrom(mark);
+    return TreeRef();
+  }
+  size_t degree = Polynomial::Degree(polynomial);
+  if (degree == 0 || degree > PolynomialHelpers::k_maxSolvableDegree) {
+    SharedTreeStack->dropBlocksFrom(mark);
+    return TreeRef();
+  }
+  const Tree* coefficients[PolynomialHelpers::NumberOfCoefficients(
+      PolynomialHelpers::k_maxSolvableDegree)] = {};
+  size_t numberOfTerms = Polynomial::NumberOfTerms(polynomial);
+  const Tree* coefficient = Polynomial::LeadingCoefficient(polynomial);
+  for (size_t i = 0; i < numberOfTerms; i++) {
+    size_t exponent =
+        Polynomial::ExponentAtIndex(polynomial, static_cast<int>(i));
+    if (exponent < PolynomialHelpers::NumberOfCoefficients(
+                       PolynomialHelpers::k_maxSolvableDegree)) {
+      coefficients[exponent] = coefficient;
+    }
+    coefficient = coefficient->nextTree();
+  }
+  for (const Tree*& coef : coefficients) {
+    if (coef == nullptr) {
+      coef = 0_e;
+    }
+  }
+  TreeRef roots;
+  if (degree == 1) {
+    TreeRef root = Roots::Linear(coefficients[1], coefficients[0]);
+    roots = List::PushEmpty();
+    NAry::AddChild(roots, root);
+  } else if (degree == 2) {
+    TreeRef discriminant =
+        Roots::QuadraticDiscriminant(coefficients[2], coefficients[1],
+                                     coefficients[0], ReductionTarget::System);
+    roots = Roots::Quadratic(coefficients[2], coefficients[1], coefficients[0],
+                             discriminant);
+  } else if constexpr (3 <= POINCARE_POLYNOMIAL_SOLVER_MAX_DEGREE) {
+    TreeRef discriminant = Roots::CubicDiscriminant(
+        coefficients[3], coefficients[2], coefficients[1], coefficients[0],
+        ReductionTarget::System);
+    roots = Roots::Cubic(coefficients[3], coefficients[2], coefficients[1],
+                         coefficients[0], discriminant, true);
+  }
+  if (!roots || !roots->isList()) {
+    SharedTreeStack->dropBlocksFrom(mark);
+    return TreeRef();
+  }
+  // Keep only real roots
+  for (int i = roots->numberOfChildren() - 1; i >= 0; i--) {
+    if (!std::isfinite(Approx(roots->child(i)))) {
+      NAry::RemoveChildAtIndex(roots, i);
+    }
+  }
+  return roots;
+}
+
+static TreeRef Solve(const Tree* f, Context* context, int depth);
+
+/* Add to list the exact solutions of g(x) = s*v + shift + period*k, for the
+ * integers k such that x is in the window if period is not null.
+ * Return false on failure. */
+static bool SolveForArgument(TreeRef list, const Tree* g, const Tree* unknown,
+                             TreeRef v, int s, TreeRef shift, TreeRef period,
+                             Context* context, int depth) {
+  /* v, shift and period are on the stack after list: adding a solution in list
+   * moves them, so they must be refs and be read again after each addition. */
+  const Tree* zero = 0_e;
+  auto get = [&](const TreeRef& ref) -> const Tree* {
+    return ref ? static_cast<const Tree*>(static_cast<Tree*>(ref)) : zero;
+  };
+  TreeRef a, b;
+  if (GetAffine(g, unknown, &a, &b)) {
+    double ad = Approx(a);
+    double bd = Approx(b);
+    if (!std::isfinite(ad) || !std::isfinite(bd) || ad == 0.0) {
+      return false;
+    }
+    double target = s * Approx(v) + Approx(get(shift));
+    if (!std::isfinite(target)) {
+      return false;
+    }
+    int kMin = 0, kMax = 0;
+    if (period) {
+      double periodD = Approx(period);
+      if (!std::isfinite(periodD) || periodD <= 0.0) {
+        return false;
+      }
+      /* x = (target + period*k - b) / a is in the window for k between k1
+       * and k2. The window can be very large (or infinite): only keep the
+       * periods closest to zero. */
+      double lowX = std::max(context->windowMin, -1e9);
+      double highX = std::min(context->windowMax, 1e9);
+      double k1 = (lowX * ad + bd - target) / periodD;
+      double k2 = (highX * ad + bd - target) / periodD;
+      double kLow = std::min(k1, k2), kHigh = std::max(k1, k2);
+      kMin = static_cast<int>(std::ceil(kLow - 1e-9));
+      kMax = static_cast<int>(std::floor(kHigh + 1e-9));
+      int kZero = static_cast<int>(std::round((bd - target) / periodD));
+      if (kMax - kMin > 2 * k_maxPeriodsPerBranch) {
+        kMin = std::max(kMin, kZero - k_maxPeriodsPerBranch);
+        kMax = std::min(kMax, kZero + k_maxPeriodsPerBranch);
+      }
+      context->incomplete = true;
+      context->usesWindow = true;
+    }
+    for (int k = kMin; k <= kMax; k++) {
+      if (list->numberOfChildren() >= k_maxCandidates) {
+        break;
+      }
+      TreeRef kTree = Integer::Push(k);
+      TreeRef sTree = Integer::Push(s);
+      TreeRef x = PatternMatching::CreateReduce(
+          KMult(KPow(KA, -1_e),
+                KAdd(KMult(KB, KC), KD, KMult(KE, KF), KMult(-1_e, KG))),
+          {.KA = a,
+           .KB = sTree,
+           .KC = v,
+           .KD = get(shift),
+           .KE = kTree,
+           .KF = get(period),
+           .KG = b});
+      NAry::AddChild(list, x);
+    }
+    return true;
+  }
+  if (period) {
+    return false;
+  }
+  // g is not affine: solve g(x) = s*v + shift recursively
+  TreeRef sTree = Integer::Push(s);
+  TreeRef equation = PatternMatching::CreateReduce(
+      KAdd(KA, KMult(-1_e, KB, KC), KMult(-1_e, KD)),
+      {.KA = g, .KB = sTree, .KC = v, .KD = get(shift)});
+  TreeRef solutions = Solve(equation, context, depth + 1);
+  if (!solutions) {
+    return false;
+  }
+  for (int i = solutions->numberOfChildren() - 1; i >= 0; i--) {
+    NAry::AddChild(list, solutions->child(i)->cloneTree());
+  }
+  return true;
+}
+
+enum class Kind { Exp, Ln, Cos, Sin, Tan };
+
+/* Strategy for kernels exp(a*x+b), ln(g), cos(g), sin(g) or tan(g).
+ * On success the result is the only tree pushed. */
+static TreeRef SolveWithKernels(const Tree* f, const Tree* unknown,
+                                Kind kind, Context* context, int depth) {
+  const Tree* mark = StackTop();
+  TreeRef result = List::PushEmpty();
+  Variables::Variable y(1, Variables::GetComplexProperties(unknown));
+  const Tree* yTree = y;
+
+  // Collect kernels
+  const Tree* kernels[k_maxKernels];
+  int numberOfKernels = 0;
+  bool hasSin = false, hasCos = false;
+  for (const Tree* n : f->selfAndDescendants()) {
+    bool match = false;
+    switch (kind) {
+      case Kind::Exp:
+        match = n->isExp();
+        break;
+      case Kind::Ln:
+        match = n->isLn();
+        break;
+      case Kind::Cos:
+        match = n->isTrig() && Integer::Is<int>(n->child(1)) &&
+                Integer::Handler(n->child(1)).to<int>() == 0;
+        break;
+      case Kind::Sin:
+        match = n->isTrig() && Integer::Is<int>(n->child(1)) &&
+                Integer::Handler(n->child(1)).to<int>() == 1;
+        break;
+      case Kind::Tan:
+        match = n->isTrig();
+        break;
+    }
+    if (!match || !DependsOnUnknown(n)) {
+      continue;
+    }
+    if (kind == Kind::Tan) {
+      if (Integer::Handler(n->child(1)).to<int>() == 0) {
+        hasCos = true;
+      } else {
+        hasSin = true;
+      }
+    }
+    bool known = false;
+    for (int i = 0; i < numberOfKernels; i++) {
+      if (kernels[i]->treeIsIdenticalTo(n)) {
+        known = true;
+      }
+    }
+    if (!known) {
+      if (numberOfKernels == k_maxKernels) {
+        SharedTreeStack->dropBlocksFrom(mark);
+        return TreeRef();
+      }
+      kernels[numberOfKernels++] = n;
+    }
+  }
+  if (numberOfKernels == 0 ||
+      (kind == Kind::Tan && !(hasSin && hasCos))) {
+    SharedTreeStack->dropBlocksFrom(mark);
+    return TreeRef();
+  }
+
+  TreeRef polynomial;
+  // Argument g of the kernel (K = fn(g)) and base for exp kernels
+  const Tree* argument = kernels[0]->child(0);
+  TreeRef expBase;  // a0*x for exponential kernels
+  bool divided = false;
+
+  if (kind == Kind::Exp && numberOfKernels > 1) {
+    TreeRef a[k_maxKernels], b[k_maxKernels];
+    for (int i = 0; i < numberOfKernels; i++) {
+      if (!GetAffine(kernels[i]->child(0), unknown, &a[i], &b[i])) {
+        SharedTreeStack->dropBlocksFrom(mark);
+        return TreeRef();
+      }
+    }
+    // Find a0 such that every a_i/a0 is an integer
+    int ratios[k_maxKernels];
+    int chosen = -1;
+    for (int i0 = 0; i0 < numberOfKernels && chosen < 0; i0++) {
+      bool ok = true;
+      for (int j = 0; j < numberOfKernels && ok; j++) {
+        double ratio = Approx(a[j]) / Approx(a[i0]);
+        ok = std::isfinite(ratio) && std::fabs(ratio) < 1000.0 &&
+             std::round(ratio) != 0.0 &&
+             std::fabs(ratio - std::round(ratio)) < 1e-9;
+        if (ok) {
+          ratios[j] = static_cast<int>(std::round(ratio));
+        }
+      }
+      if (ok) {
+        chosen = i0;
+      }
+    }
+    if (chosen < 0) {
+      SharedTreeStack->dropBlocksFrom(mark);
+      return TreeRef();
+    }
+    expBase = PatternMatching::CreateReduce(KMult(KA, KB),
+                                            {.KA = a[chosen], .KB = unknown});
+    polynomial = CloneAndReplace(f, [&](const Tree* n) -> Tree* {
+      for (int j = 0; j < numberOfKernels; j++) {
+        if (n->treeIsIdenticalTo(kernels[j])) {
+          TreeRef r = Integer::Push(ratios[j]);
+          return PatternMatching::CreateReduce(
+              KMult(KExp(KA), KPow(KB, KC)),
+              {.KA = b[j], .KB = yTree, .KC = r});
+        }
+      }
+      return nullptr;
+    });
+  } else if (kind == Kind::Tan) {
+    // All the trigonometric functions must have the same argument
+    for (const Tree* n : f->selfAndDescendants()) {
+      if (n->isTrig() && DependsOnUnknown(n) &&
+          !n->child(0)->treeIsIdenticalTo(argument)) {
+        SharedTreeStack->dropBlocksFrom(mark);
+        return TreeRef();
+      }
+    }
+    TreeRef cosine = PatternMatching::CreateReduce(KTrig(KA, 0_e),
+                                                   {.KA = argument});
+    // sin(g) -> y*cos(g)
+    TreeRef substituted = CloneAndReplace(f, [&](const Tree* n) -> Tree* {
+      if (n->isTrig() && DependsOnUnknown(n) &&
+          Integer::Handler(n->child(1)).to<int>() == 1) {
+        return PatternMatching::CreateReduce(KMult(KA, KB),
+                                             {.KA = yTree, .KB = cosine});
+      }
+      return nullptr;
+    });
+    SystematicReduction::DeepReduce(substituted);
+    Dependency::DeepRemoveUselessDependencies(substituted);
+    TreeRef main = Dependency::SafeMain(substituted)->cloneTree();
+    // Try to get rid of the remaining powers of cos(g)
+    static constexpr int powers[] = {0, -1, -2, 1, 2};
+    for (int p : powers) {
+      TreeRef candidate = main;
+      if (p != 0) {
+        TreeRef pTree = Integer::Push(p);
+        candidate = PatternMatching::CreateReduce(
+            KMult(KA, KPow(KB, KC)), {.KA = main, .KB = cosine, .KC = pTree});
+        AdvancedReduction::DeepExpandAlgebraic(candidate);
+        Dependency::DeepRemoveUselessDependencies(candidate);
+        candidate = Dependency::SafeMain(candidate)->cloneTree();
+      }
+      if (!DependsOnUnknown(candidate)) {
+        polynomial = candidate;
+        divided = p < 0;
+        break;
+      }
+    }
+    if (!polynomial) {
+      SharedTreeStack->dropBlocksFrom(mark);
+      return TreeRef();
+    }
+  } else {
+    // Single kernel
+    if (numberOfKernels != 1) {
+      SharedTreeStack->dropBlocksFrom(mark);
+      return TreeRef();
+    }
+    polynomial = CloneAndReplace(f, [&](const Tree* n) -> Tree* {
+      return n->treeIsIdenticalTo(kernels[0]) ? yTree->cloneTree() : nullptr;
+    });
+  }
+  if (DependsOnUnknown(polynomial)) {
+    SharedTreeStack->dropBlocksFrom(mark);
+    return TreeRef();
+  }
+  polynomial = ClearNegativePowers(polynomial, yTree);
+  TreeRef roots = RealRootsOfPolynomial(polynomial, yTree);
+  if (!roots) {
+    SharedTreeStack->dropBlocksFrom(mark);
+    return TreeRef();
+  }
+
+  TreeRef twoPi = PatternMatching::CreateReduce(KMult(2_e, π_e));
+  TreeRef pi = (π_e)->cloneTree();
+  bool ok = true;
+  auto addCosinusBranches = [&](const Tree* root, int type, const Tree* g) {
+    double yd = Approx(root);
+    if (!(std::fabs(yd) <= 1.0 + 1e-12)) {
+      return true;  // no real solution
+    }
+    TreeRef v = type == 0
+                    ? TreeRef(PatternMatching::CreateReduce(
+                          KATrig(KA, 0_e), {.KA = root}))
+                    : TreeRef(PatternMatching::CreateReduce(
+                          KATrig(KA, 1_e), {.KA = root}));
+    if (type == 0) {
+      return SolveForArgument(result, g, unknown, v, 1, TreeRef(), twoPi, context,
+                              depth) &&
+             SolveForArgument(result, g, unknown, v, -1, TreeRef(), twoPi,
+                              context, depth);
+    }
+    return SolveForArgument(result, g, unknown, v, 1, TreeRef(), twoPi, context,
+                            depth) &&
+           SolveForArgument(result, g, unknown, v, -1, pi, twoPi, context,
+                            depth);
+  };
+  for (int i = 0; i < roots->numberOfChildren() && ok; i++) {
+    const Tree* root = roots->child(i);
+    switch (kind) {
+      case Kind::Exp: {
+        if (!(Approx(root) > 0.0)) {
+          break;
+        }
+        TreeRef v = PatternMatching::CreateReduce(KLn(KA), {.KA = root});
+        ok = SolveForArgument(result, expBase ? static_cast<const Tree*>(
+                                                   static_cast<Tree*>(expBase))
+                                              : argument,
+                              unknown, v, 1, TreeRef(), TreeRef(),
+                              context, depth);
+        break;
+      }
+      case Kind::Ln: {
+        TreeRef v = PatternMatching::CreateReduce(KExp(KA), {.KA = root});
+        ok = SolveForArgument(result, argument, unknown, v, 1, TreeRef(), TreeRef(),
+                              context, depth);
+        break;
+      }
+      case Kind::Cos:
+        ok = addCosinusBranches(root, 0, argument);
+        break;
+      case Kind::Sin:
+        ok = addCosinusBranches(root, 1, argument);
+        break;
+      case Kind::Tan: {
+        TreeRef v =
+            PatternMatching::CreateReduce(KATanRad(KA), {.KA = root});
+        ok = SolveForArgument(result, argument, unknown, v, 1, TreeRef(), pi,
+                              context, depth);
+        break;
+      }
+    }
+  }
+  if (ok && divided) {
+    // cos(g) = 0 solutions were lost by the division
+    TreeRef zeroTree = (0_e)->cloneTree();
+    ok = addCosinusBranches(zeroTree, 0, argument);
+  }
+  if (!ok) {
+    SharedTreeStack->dropBlocksFrom(mark);
+    return TreeRef();
+  }
+  SharedTreeStack->dropBlocksFrom(result->nextTree());
+  return result;
+}
+
+static int Gcd(int a, int b) {
+  a = a < 0 ? -a : a;
+  b = b < 0 ? -b : b;
+  while (b != 0) {
+    int t = a % b;
+    a = b;
+    b = t;
+  }
+  return a;
+}
+
+/* Strategy for polynomials in x^(p/q): substitute y = x^g where g is the gcd of
+ * all the (rational) exponents of the unknown. */
+static TreeRef SolveWithPowers(const Tree* f, const Tree* unknown,
+                               Context* context, int depth) {
+  const Tree* mark = StackTop();
+  int numerator = 0, denominator = 1;  // g = numerator/denominator
+  int numberOfUnknowns = 0, numberOfPowers = 0;
+  for (const Tree* n : f->selfAndDescendants()) {
+    if (IsUnknown(n)) {
+      numberOfUnknowns++;
+    }
+    if (!(n->isPow() || n->isPowReal()) || !DependsOnUnknown(n)) {
+      continue;
+    }
+    if (!IsUnknown(n->child(0)) || !n->child(1)->isRational()) {
+      return TreeRef();
+    }
+    numberOfPowers++;
+    int p = Rational::Numerator(n->child(1)).to<int>();
+    int q = Rational::Denominator(n->child(1)).to<int>();
+    // gcd(p1/q1, p2/q2) = gcd(p1, p2) / lcm(q1, q2)
+    int lcm = denominator / Gcd(denominator, q) * q;
+    numerator = Gcd(numerator * (lcm / denominator), p * (lcm / q));
+    denominator = lcm;
+  }
+  if (numberOfUnknowns > numberOfPowers) {
+    // Bare occurrences of x have exponent 1
+    int lcm = denominator;
+    numerator = Gcd(numerator, denominator);
+    denominator = lcm;
+  }
+  if (numerator == 0 || (numerator == denominator)) {
+    return TreeRef();
+  }
+  int g = Gcd(numerator, denominator);
+  numerator /= g;
+  denominator /= g;
+  if (numerator == denominator) {
+    return TreeRef();
+  }
+  TreeRef result = List::PushEmpty();
+  Variables::Variable y(1, Variables::GetComplexProperties(unknown));
+  const Tree* yTree = y;
+  TreeRef gTree = Rational::Push(IntegerHandler(numerator),
+                                 IntegerHandler(denominator));
+  TreeRef polynomial = CloneAndReplace(f, [&](const Tree* n) -> Tree* {
+    if ((n->isPow() || n->isPowReal()) && IsUnknown(n->child(0))) {
+      return PatternMatching::CreateReduce(
+          KPow(KA, KMult(KB, KPow(KC, -1_e))),
+          {.KA = yTree, .KB = n->child(1), .KC = gTree});
+    }
+    if (IsUnknown(n)) {
+      return PatternMatching::CreateReduce(
+          KPow(KA, KPow(KB, -1_e)), {.KA = yTree, .KB = gTree});
+    }
+    return nullptr;
+  });
+  if (DependsOnUnknown(polynomial)) {
+    SharedTreeStack->dropBlocksFrom(mark);
+    return TreeRef();
+  }
+  polynomial = ClearNegativePowers(polynomial, yTree);
+  TreeRef roots = RealRootsOfPolynomial(polynomial, yTree);
+  if (!roots) {
+    SharedTreeStack->dropBlocksFrom(mark);
+    return TreeRef();
+  }
+  /* Invert y = x^g, with g = p/q. Both signs are generated for |y|^(q/p), the
+   * wrong ones are removed by the final numerical check. */
+  TreeRef inverse = PatternMatching::CreateReduce(
+      KPow(KA, -1_e), {.KA = gTree});
+  for (int i = 0; i < roots->numberOfChildren(); i++) {
+    const Tree* root = roots->child(i);
+    double yd = Approx(root);
+    if (yd == 0.0) {
+      NAry::AddChild(result, (0_e)->cloneTree());
+      continue;
+    }
+    if (denominator != 1 && numerator == 1) {
+      // x = y^(1/g) with 1/g integer
+      NAry::AddChild(result, PatternMatching::CreateReduce(
+                                 KPow(KA, KB), {.KA = root, .KB = inverse}));
+      continue;
+    }
+    TreeRef base = yd > 0 ? TreeRef(root->cloneTree())
+                          : TreeRef(PatternMatching::CreateReduce(
+                                KMult(-1_e, KA), {.KA = root}));
+    TreeRef positive = PatternMatching::CreateReduce(
+        KPow(KA, KB), {.KA = base, .KB = inverse});
+    NAry::AddChild(result, PatternMatching::CreateReduce(
+                               KMult(-1_e, KA), {.KA = positive}));
+    NAry::AddChild(result, positive->cloneTree());
+  }
+  (void)context;
+  (void)depth;
+  SharedTreeStack->dropBlocksFrom(result->nextTree());
+  return result;
+}
+
+// Solve f(x) = 0 where f has no dependency. Push a list of candidates.
+static TreeRef Solve(const Tree* f, Context* context, int depth) {
+  if (depth > k_maxDepth) {
+    return TreeRef();
+  }
+  const Tree* unknown = FindUnknown(f);
+  if (!unknown) {
+    return TreeRef();
+  }
+  if (f->isMult()) {
+    // A product is null if one of its factors is
+    const Tree* mark = StackTop();
+    TreeRef result = List::PushEmpty();
+    for (int i = 0; i < f->numberOfChildren(); i++) {
+      const Tree* factor = f->child(i);
+      if (!DependsOnUnknown(factor)) {
+        continue;
+      }
+      if (factor->isPow() && factor->child(1)->isRational() &&
+          Approx(factor->child(1)) < 0.0) {
+        continue;  // denominator
+      }
+      if (IsUnknown(factor) ||
+          ((factor->isPow() || factor->isPowReal()) &&
+           IsUnknown(factor->child(0)) && factor->child(1)->isRational() &&
+           Approx(factor->child(1)) > 0.0)) {
+        NAry::AddChild(result, (0_e)->cloneTree());
+        continue;
+      }
+      TreeRef sub = Solve(factor, context, depth);
+      if (!sub) {
+        SharedTreeStack->dropBlocksFrom(mark);
+        return TreeRef();
+      }
+      for (int j = sub->numberOfChildren() - 1; j >= 0; j--) {
+        NAry::AddChild(result, sub->child(j)->cloneTree());
+      }
+    }
+    SharedTreeStack->dropBlocksFrom(result->nextTree());
+    return result;
+  }
+  /* c^g(x) with c independent of x is exp(ln(c)*g(x)) */
+  bool hasExponentialPower = false;
+  for (const Tree* n : f->selfAndDescendants()) {
+    if ((n->isPow() || n->isPowReal()) && !DependsOnUnknown(n->child(0)) &&
+        DependsOnUnknown(n->child(1))) {
+      hasExponentialPower = true;
+    }
+  }
+  if (hasExponentialPower) {
+    TreeRef converted = CloneAndReplace(f, [](const Tree* n) -> Tree* {
+      if ((n->isPow() || n->isPowReal()) && !DependsOnUnknown(n->child(0)) &&
+          DependsOnUnknown(n->child(1))) {
+        return PatternMatching::CreateReduce(
+            KExp(KMult(KLn(KA), KB)), {.KA = n->child(0), .KB = n->child(1)});
+      }
+      return nullptr;
+    });
+    TreeRef converted_result = Solve(converted, context, depth);
+    if (converted_result) {
+      converted->removeTree();
+      return converted_result;
+    }
+    converted->removeTree();
+    return TreeRef();
+  }
+  TreeRef result = SolveWithPowers(f, unknown, context, depth);
+  if (result) {
+    return result;
+  }
+  for (Kind kind :
+       {Kind::Tan, Kind::Exp, Kind::Cos, Kind::Sin, Kind::Ln}) {
+    result = SolveWithKernels(f, unknown, kind, context, depth);
+    if (result) {
+      return result;
+    }
+  }
+  return TreeRef();
+}
+
+}  // namespace Transcendental
+
+namespace Transcendental {
+struct Candidate {
+  double value;
+  int index;
+};
+
+// Insertion sort (no std::sort on the device), by |value| or by value
+static void SortCandidates(Candidate* candidates, int n, bool byMagnitude) {
+  auto key = [&](const Candidate& c) {
+    return byMagnitude ? (c.value < 0 ? -c.value : c.value) : c.value;
+  };
+  for (int i = 1; i < n; i++) {
+    Candidate current = candidates[i];
+    int j = i - 1;
+    while (j >= 0 && key(candidates[j]) > key(current)) {
+      candidates[j + 1] = candidates[j];
+      j--;
+    }
+    candidates[j + 1] = current;
+  }
+}
+}  // namespace Transcendental
+
+/* Try to solve exactly an equation that is not a polynomial. Solutions are
+ * checked numerically in the original equation. */
+static SolverResult SolveTranscendental(
+    const Tree* simplifiedEquationList,
+    const EquationMetadata& equationMetadata, Range1D<double> solvingWindow) {
+  SolutionMetadata solutionMetadata{
+      .solvingMethod = SolvingMethod::TranscendentalMonovariable,
+      .solutionType = SolutionType::Exact,
+  };
+  SolverResult failure{.error = Error::RequireApproximateSolution,
+                       .equationMetadata = equationMetadata,
+                       .solutionMetadata = solutionMetadata};
+  /* Without symbolic computation, keep the approximate solver (with its
+   * interval selection). */
+  if (!CAS::Enabled() || equationMetadata.unknownVariables.size() != 1) {
+    return failure;
+  }
+  const Tree* mark = Transcendental::StackTop();
+  const Tree* equation = simplifiedEquationList->child(0);
+  Transcendental::Context context;
+  context.windowMin = solvingWindow.min();
+  context.windowMax = solvingWindow.max();
+  context.incomplete = equationMetadata.complexFormat != ComplexFormat::Real;
+  TreeRef main = Dependency::SafeMain(equation)->cloneTree();
+  TreeRef candidates = Transcendental::Solve(main, &context, 0);
+  if (!candidates) {
+    SharedTreeStack->dropBlocksFrom(mark);
+    return failure;
+  }
+
+  // Check the candidates in the original equation (with its dependencies)
+  TreeRef prepared = equation->cloneTree();
+  Approximation::PrepareFunctionForApproximation(
+      prepared, equationMetadata.unknownVariables[0].data(), true);
+  auto evaluate = [&](double x) {
+    return Approximation::To<double>(
+        prepared, x,
+        Approximation::Parameters{
+            .policy = {.optimize = true},
+            .expressionParameters = Approximation::Prepared{}});
+  };
+  using Transcendental::Candidate;
+  using Transcendental::SortCandidates;
+  Candidate valid[Transcendental::k_maxCandidates];
+  int numberOfValid = 0;
+  for (int i = 0; i < candidates->numberOfChildren() &&
+                  numberOfValid < Transcendental::k_maxCandidates;
+       i++) {
+    double x = Transcendental::Approx(candidates->child(i));
+    if (!std::isfinite(x)) {
+      continue;
+    }
+    double residual = std::fabs(evaluate(x));
+    double delta = 1e-6 * std::max(1.0, std::fabs(x));
+    double slope = std::fabs(evaluate(x + delta) - evaluate(x));
+    if (!std::isfinite(residual) ||
+        !(residual <= 1e-9 || residual <= 1e-3 * slope)) {
+      continue;
+    }
+    bool duplicate = false;
+    for (int j = 0; j < numberOfValid; j++) {
+      if (std::fabs(valid[j].value - x) <= 1e-9 * std::max(1.0, std::fabs(x))) {
+        duplicate = true;
+      }
+    }
+    if (!duplicate) {
+      valid[numberOfValid++] = {x, i};
+    }
+  }
+  if (numberOfValid == 0 &&
+      equationMetadata.complexFormat != ComplexFormat::Real) {
+    SharedTreeStack->dropBlocksFrom(mark);
+    return failure;
+  }
+  if (numberOfValid > Transcendental::k_maxSolutions) {
+    // Keep the solutions closest to zero
+    SortCandidates(valid, numberOfValid, true);
+    numberOfValid = Transcendental::k_maxSolutions;
+    context.incomplete = true;
+  }
+  SortCandidates(valid, numberOfValid, false);
+
+  TreeRef solutions = List::PushEmpty();
+  for (int i = 0; i < numberOfValid; i++) {
+    TreeRef solution = candidates->child(valid[i].index)->cloneTree();
+    Simplification::ReduceSystem(solution, ReductionPolicy{.advanced = true});
+    NAry::AddChild(solutions, solution);
+  }
+  // Remove the temporary trees below the result
+  prepared->removeTree();
+  candidates->removeTree();
+  main->removeTree();
+  solutionMetadata.incompleteSolutions = context.incomplete;
+  if (context.usesWindow) {
+    solutionMetadata.solvingRange = solvingWindow;
+  }
+  return {.exactSolutionList = solutions,
+          .equationMetadata = equationMetadata,
+          .solutionMetadata = solutionMetadata};
+}
 #endif
 
 SolverResult ExactSolveAdaptive(
     const Tree* equationList,
-    const SimplificationParameters& simplificationParameters) {
+    const SimplificationParameters& simplificationParameters,
+    Range1D<double> solvingWindow) {
   // Try solving while using user variables
   SolverResult firstResult =
-      ExactSolve(equationList, simplificationParameters, false);
+      ExactSolve(equationList, simplificationParameters, false, solvingWindow);
 
   Error firstError = firstResult.error;
   size_t nDefinedVariables =
@@ -766,7 +1636,7 @@ SolverResult ExactSolveAdaptive(
 
   // Try solving while overriding user variables
   SolverResult secondResult =
-      ExactSolve(equationList, simplificationParameters, true);
+      ExactSolve(equationList, simplificationParameters, true, solvingWindow);
   Error secondError = secondResult.error;
 
   if (firstError == Error::NoError && secondError != Error::NoError &&
@@ -791,7 +1661,7 @@ SolverResult ExactSolveAdaptive(
 SolverResult ExactSolve(
     const Tree* equationList,
     const SimplificationParameters& simplificationParameters,
-    bool overrideDefinedVariables) {
+    bool overrideDefinedVariables, Range1D<double> solvingWindow) {
   // Step 1. Analyze the equations
   PreprocessingResult preprocessingResult = PreprocessEquationList(
       equationList, simplificationParameters,
@@ -799,12 +1669,14 @@ SolverResult ExactSolve(
           ? UnknownSelectionStrategy::AllSymbols
           : UnknownSelectionStrategy::OnlyUndefinedSymbols);
 
-  return ExactSolvePreprocessed(preprocessingResult, simplificationParameters);
+  return ExactSolvePreprocessed(preprocessingResult, simplificationParameters,
+                                solvingWindow);
 }
 
 SolverResult ExactSolvePreprocessed(
     PreprocessingResult preprocessingResult,
-    const SimplificationParameters& simplificationParameters) {
+    const SimplificationParameters& simplificationParameters,
+    Range1D<double> solvingWindow) {
   Tree* reducedEquationList = preprocessingResult.reducedEquationList;
   EquationMetadata equationMetadata = preprocessingResult.equationMetadata;
 
@@ -839,6 +1711,11 @@ SolverResult ExactSolvePreprocessed(
       reducedEquationList->numberOfChildren() <= 1) {
     assert(!result.exactSolutionList && !result.approximateSolutionList);
     result = SolvePolynomial(reducedEquationList, equationMetadata);
+    if (result.error == Error::RequireApproximateSolution) {
+      // Try to find exact solutions of some non-polynomial equations
+      result = SolveTranscendental(reducedEquationList, equationMetadata,
+                                   solvingWindow);
+    }
 
     if (result.error == Error::NoError) {
       assert(result.solutionMetadata.degree <=

@@ -31,10 +31,11 @@ static SolverResult ConvertInternalResult(
 
 SolverResult ExactSolveAdaptive(
     const UserExpression& equationList,
-    const SimplificationParameters& simplificationParameters) {
+    const SimplificationParameters& simplificationParameters,
+    Range1D<double> solvingWindow) {
   Internal::EquationSolver::SolverResult result =
-      Internal::EquationSolver::ExactSolveAdaptive(equationList.tree(),
-                                                   simplificationParameters);
+      Internal::EquationSolver::ExactSolveAdaptive(
+          equationList.tree(), simplificationParameters, solvingWindow);
   return ConvertInternalResult(result);
 }
 

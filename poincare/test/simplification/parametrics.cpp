@@ -468,7 +468,7 @@ QUIZ_CASE(pcj_simplification_integral) {
   simplifies_to("int(3a,x,-2,2)", "12×a");
   // Addition and constants
   simplifies_to("int(6e^x+sin(x^2),x,1,3)",
-                "int(sin(x^2),x,1,3)+6×int(e^(x),x,1,3)");
+                "6×(-e+e^(3))+int(sin(x^2),x,1,3)");
   simplifies_to("int(arccot(x),x,0,x)", "(π×x)/2-int(arctan(x),x,0,x)");
   // Polynoms
   simplifies_to("int(x,x,0,5/2)", "25/8");
@@ -486,15 +486,54 @@ QUIZ_CASE(pcj_simplification_integral) {
   simplifies_to("int(sin(random()*x),x,0,π)", "int(sin(random()×x),x,0,π)");
   simplifies_to("diff(int(sin(floor(y)*x),x,0,π),y,1.2)",
                 "-2×diff(floor(y),y,6/5)");
+  // Exponentials
+  simplifies_to("int(e^x,x,0,1)", "-1+e");
+  simplifies_to("int(e^(2x),x,0,1)", "(-1+e^(2))/2");
+  simplifies_to("int(e^(-x),x,0,2)", "1-e^(-2)");
+  simplifies_to("int(e^(x+1),x,0,1)", "-e+e^(2)");
+  simplifies_to("int(e^x,x,0,ln(2))", "1");
+  simplifies_to("int(2^x,x,0,1)", "1/ln(2)");
+  simplifies_to("int(3e^(2x),x,0,ln(2))", "9/2");
+  simplifies_to("int(e^x/(1+e^x),x,0,1)", "ln(1/2+e/2)");
+  // Powers and logarithms
+  simplifies_to("int(1/x,x,1,2)", "ln(2)");
+  simplifies_to("int(1/x,x,1,e)", "1");
+  simplifies_to("int(1/x,x,-2,-1)", "-ln(2)");
+  simplifies_to("int(1/(2x+1),x,0,1)", "ln(3)/2");
+  simplifies_to("int(1/x^2,x,1,2)", "1/2");
+  simplifies_to("int(√(x),x,0,4)", "16/3");
+  simplifies_to("int(1/√(x),x,1,4)", "2");
+  simplifies_to("int((x+1)^(1/2),x,0,3)", "14/3");
+  simplifies_to("int(x^(-3/2),x,1,4)", "1");
+  simplifies_to("int(ln(x),x,1,e)", "1");
+  simplifies_to("int(ln(2x+1),x,0,1)", "-1+(3×ln(3))/2");
+  simplifies_to("int(1/(x^2+4),x,0,2)", "π/8");
+  simplifies_to("int(1/(x^2+1),x,0,1)", "π/4");
+  // Products
+  simplifies_to("int(x*e^x,x,0,1)", "1");
+  simplifies_to("int(x^2*e^x,x,0,1)", "-2+e");
+  simplifies_to("int(x*e^(-x),x,0,2)", "1-3×e^(-2)");
+  simplifies_to("int(x^3*e^x,x,0,1)", "6-2×e");
+  simplifies_to("int(x*sin(x),x,0,π)", "π");
+  simplifies_to("int(x*cos(x),x,0,π)", "-2");
+  simplifies_to("int(x^2*sin(x),x,0,π)", "π^2-4");
+  simplifies_to("int(e^x*sin(x),x,0,π)", "(1+e^(π))/2");
+  simplifies_to("int(e^x*cos(x),x,0,π)", "(-1-e^(π))/2");
+  // Squared trigonometric functions
+  simplifies_to("int(sin(x)^2,x,0,π)", "π/2");
+  simplifies_to("int(cos(x)^2,x,0,π)", "π/2");
   // Derivation of integral
   simplifies_to("diff(int(x^2*t/2,t,0,1),x,y)", "y/2");
   simplifies_to("diff(int(x^2/2+t,t,0,1),x,y)", "y");
   // Integral of derivation
   simplifies_to("int(diff(x^2,x,x),x,0,2)", "4");
   // Not reduced
-  simplifies_to("int(x*e^x,x,0,0)", "int(e^(x)×x,x,0,0)");
   simplifies_to("int(tan(x),x,0,x)", "int(tan(x),x,0,x)");
-  simplifies_to("int(1/x,x,1,2)", "int(1/x,x,1,2)");
+  simplifies_to("int(1/x,x,-1,1)", "int(1/x,x,-1,1)");
+  simplifies_to("int(1/x^2,x,-1,1)", "int(1/x^2,x,-1,1)");
+  simplifies_to("int(1/x,x,a,b)", "int(1/x,x,a,b)");
+  simplifies_to("int(e^(a*x),x,0,1)", "int(e^(a×x),x,0,1)");
+  simplifies_to("int(e^(x^2),x,0,1)", "int(e^(x^2),x,0,1)");
   // Cannot integrate at complex bounds
   simplifies_to("int(x^2,x,0,i)", "undef");
   // Random nodes

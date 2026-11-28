@@ -24,7 +24,10 @@ struct SolverResult {
  * See Poincare::Internal::EquationSolver::ExactSolveAdaptive */
 SolverResult ExactSolveAdaptive(
     const UserExpression& equationList,
-    const SimplificationParameters& simplificationParameters);
+    const SimplificationParameters& simplificationParameters,
+    /* Window in which the solutions of periodic families (such as cos(x)=1/2)
+     * are computed. */
+    Range1D<double> solvingWindow = Range1D<double>(-10.0, 10.0));
 
 // See Poincare::Internal::EquationSolver::ExactSolve
 SolverResult ExactSolve(

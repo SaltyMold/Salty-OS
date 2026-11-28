@@ -35,7 +35,10 @@ bool IntervalController::handleEvent(Ion::Events::Event event) {
     return false;
   }
   bool result = SingleRangeController::handleEvent(event);
-  if (result && isAutoRangeInvalid() &&
+  /* The controller may have just been popped (Back/Left): refreshing its list
+   * would give the first responder back to a controller that is no longer
+   * displayed (and detached from the stack). */
+  if (result && parentResponder() != nullptr && isAutoRangeInvalid() &&
       typeAtRow(selectedRow()) == k_autoCellType) {
     // Refresh the data to show/hide the cells if the auto range is invalid
     m_selectableListView.reloadData();
@@ -98,7 +101,16 @@ void IntervalController::pop(bool onConfirmation) {
     Poincare::CircuitBreakerCheckpoint checkpoint(
         Ion::CircuitBreaker::CheckpointType::Back);
     if (CircuitBreakerRun(checkpoint)) {
-      system->approximateSolve(App::app()->localContext());
+      if (system->solvingMethod() ==
+          SystemOfEquations::SolvingMethod::TranscendentalMonovariable) {
+        // Exact solutions of a periodic family in the new interval
+        if (system->exactSolve(App::app()->localContext()) !=
+            SystemOfEquations::Error::NoError) {
+          system->approximateSolve(App::app()->localContext());
+        }
+      } else {
+        system->approximateSolve(App::app()->localContext());
+      }
     } else {
       App::app()->equationStore()->tidyDownstreamPoolFrom(
           checkpoint.endOfPoolBeforeCheckpoint());

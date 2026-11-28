@@ -40,6 +40,11 @@ void assert_solves_to_infinite_solutions(
     const Poincare::SymbolContext& symbolContext =
         Poincare::EmptySymbolContext{});
 
+/* Exact solutions of periodic families (cos(x)=1/2) in the solving range
+ * [min, max]: check how many are found. */
+void assert_exact_solutions_in_range(const char* equation, double min,
+                                     double max, int numberOfSolutions);
+
 // Auto solving range
 
 void assert_solves_with_auto_solving_range(

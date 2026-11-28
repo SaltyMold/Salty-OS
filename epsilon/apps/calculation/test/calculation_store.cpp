@@ -1246,3 +1246,24 @@ QUIZ_CASE(calculation_conditions) {
   preferences->setComplexFormat(previousComplexFormat);
   preferences->setCasEnabled(previousCasEnabled);
 }
+
+/* With CAS, integrals involving e, ln, powers or trigonometric functions keep
+ * their exact value instead of being approximated. */
+QUIZ_CASE(calculation_exact_integrals) {
+  CalculationStore store(calculationBuffer, calculationBufferSize);
+  GlobalPreferences* preferences = GlobalPreferences::SharedGlobalPreferences();
+  bool previousCasEnabled = preferences->casEnabled();
+  ComplexFormat previousComplexFormat = preferences->complexFormat();
+  preferences->setCasEnabled(true);
+  preferences->setComplexFormat(ComplexFormat::Real);
+
+  assertCalculationIs("int(e^x,x,0,1)", DisplayOutput::ExactAndApproximate,
+                      EqualSign::Approximation, "-1+e", "1.718281828", &store);
+  assertCalculationIs("int(e^(-x),x,0,2)", DisplayOutput::ExactAndApproximate,
+                      EqualSign::Approximation, "1-e^(-2)", "0.8646647168",
+                      &store);
+
+  preferences->setComplexFormat(previousComplexFormat);
+  preferences->setCasEnabled(previousCasEnabled);
+  Shared::GlobalContextAccessor::Store().resetAll();
+}

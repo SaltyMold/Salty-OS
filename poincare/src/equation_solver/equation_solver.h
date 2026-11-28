@@ -7,6 +7,10 @@
 namespace Poincare::Internal::EquationSolver {
 using namespace Poincare::EquationSolver;
 
+/* Periodic families of solutions of transcendental equations (cos(x)=1/2) are
+ * infinite: only the solutions in this window are computed. */
+constexpr Range1D<double> k_defaultSolvingWindow = Range1D<double>(-10.0, 10.0);
+
 struct PreprocessingResult {
   Internal::Tree* reducedEquationList = nullptr;
   Error error = Error::NoError;
@@ -43,16 +47,19 @@ struct SolverResult {
 SolverResult ExactSolve(
     const Tree* equationList,
     const SimplificationParameters& simplificationParameters,
-    bool overrideDefinedVariables = false);
+    bool overrideDefinedVariables = false,
+    Range1D<double> solvingWindow = k_defaultSolvingWindow);
 
-SolverResult ExactSolvePreprocessed(PreprocessingResult,
-                                    const SimplificationParameters&);
+SolverResult ExactSolvePreprocessed(
+    PreprocessingResult, const SimplificationParameters&,
+    Range1D<double> solvingWindow = k_defaultSolvingWindow);
 
 /* Will try to exact solve with overrideDefinedVariables = false
  * but will fallback on overrideDefinedVariables = true if it fails */
 SolverResult ExactSolveAdaptive(
     const Tree* equationList,
-    const SimplificationParameters& simplificationParameters);
+    const SimplificationParameters& simplificationParameters,
+    Range1D<double> solvingWindow = k_defaultSolvingWindow);
 
 /* If the range is (NaN, NaN), it will be automatically computed. */
 SolverResult ApproximateSolve(

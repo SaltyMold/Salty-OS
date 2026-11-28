@@ -46,12 +46,19 @@ SystemOfEquations::Error SystemOfEquations::exactSolve(
   EquationSolver::SolverResult result = EquationSolver::ExactSolveAdaptive(
       eqList, {.user = {.complexFormat = SharedGlobalPrefs().complexFormat(),
                         .angleUnit = SharedGlobalPrefs().angleUnit(),
-                        .context = symbolContext}});
+                        .context = symbolContext}},
+      m_approximateSolvingRange.isValid() ? m_approximateSolvingRange
+                                          : k_fallbackRange);
   UserExpression exactSolutionList = result.exactSolutionList;
   UserExpression approximateSolutionList = result.approximateSolutionList;
   m_solutionMetadata = result.solutionMetadata;
   m_equationMetadata = result.equationMetadata;
   Error error = result.error;
+
+  if (error == Error::NoError && !m_solutionMetadata.solvingRange.isNan()) {
+    // Keep the window used for periodic families
+    m_approximateSolvingRange = m_solutionMetadata.solvingRange;
+  }
 
   if (error == Error::NoError) {
     assert(!exactSolutionList.isUninitialized() && exactSolutionList.isList());

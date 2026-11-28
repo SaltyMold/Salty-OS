@@ -82,6 +82,8 @@ class SystemOfEquations {
   }
 
   // Solving methods
+  /* Exact solutions of periodic families (cos(x)=1/2) are computed in the
+   * approximate solving range, which can be changed by the user. */
   Error exactSolve(const Poincare::SymbolContext& symbolContext);
   void approximateSolve(const Poincare::SymbolContext& symbolContext);
 
@@ -98,6 +100,16 @@ class SystemOfEquations {
   SolutionType solutionType() const { return m_solutionMetadata.solutionType; }
 
   bool wasInterrupted() const { return m_wasInterrupted; }
+  /* True if the solutions depend on an interval chosen by the user: numeric
+   * solutions, or exact solutions of periodic families. */
+  bool usesSolvingInterval() const {
+    return m_solutionMetadata.solvingMethod ==
+               Poincare::EquationSolver::SolvingMethod::GeneralMonovariable ||
+           (m_solutionMetadata.solvingMethod ==
+                Poincare::EquationSolver::SolvingMethod::
+                    TranscendentalMonovariable &&
+            !m_solutionMetadata.solvingRange.isNan());
+  }
   void tidy(Poincare::PoolObject* treePoolCursor = nullptr);
 
  private:

@@ -97,8 +97,14 @@ QUIZ_CASE(pcj_equation_solver) {
   check_solutions({"identity(3)"}, {}, parameters,
                   EquationSolver::Error::EquationUndefined);
 
-  check_solutions({"sin(x)"}, {}, parameters,
+  check_solutions({"sin(x)-x"}, {}, parameters,
                   EquationSolver::Error::RequireApproximateSolution);
+  check_solutions({"x×e^x-1"}, {}, parameters,
+                  EquationSolver::Error::RequireApproximateSolution);
+  // Exact solutions of transcendental equations
+  check_solutions({"e^x-5"}, {"ln(5)"}, parameters);
+  check_solutions({"ln(x)-3"}, {"e^3"}, parameters);
+  check_solutions({"e^x+1"}, {}, parameters);
 
   // Check that failures of the quadratic and cubic solver are handled
   /*  TODO: in the following case, the quadratic and cubic solver should not

@@ -56,10 +56,29 @@ void solve_and(std::initializer_list<const char*> equations,
       });
 }
 
+/* Exact solutions of transcendental equations are only computed with symbolic
+ * computation. The numeric solver is tested with it disabled, otherwise
+ * equations such as cos(x)=0 would be solved exactly. */
+class NumericSolverScope {
+ public:
+  NumericSolverScope()
+      : m_casWasEnabled(
+            GlobalPreferences::SharedGlobalPreferences()->casEnabled()) {
+    GlobalPreferences::SharedGlobalPreferences()->setCasEnabled(false);
+  }
+  ~NumericSolverScope() {
+    GlobalPreferences::SharedGlobalPreferences()->setCasEnabled(m_casWasEnabled);
+  }
+
+ private:
+  bool m_casWasEnabled;
+};
+
 void assert_solves_with_range_to(const char* equation, double min, double max,
                                  std::initializer_list<double> solutions,
                                  const SymbolContext& symbolContext,
                                  const char* variable = nullptr) {
+  NumericSolverScope numericSolverScope;
   solve_and_process_error(
       {equation}, symbolContext,
       [min, max, solutions, variable, &symbolContext](
@@ -133,7 +152,13 @@ static void compareSolutions(SystemOfEquations* system,
       /* For some reason the EquationStore returns up to 3 results but always
        * just one variable, so we don't check variable name...
        * TODO: Change this poor behavior. */
-      const char* obtainedVariable = system->unknownVariable(i);
+      /* Transcendental equations have several solutions but only one unknown
+       * variable. */
+      const char* obtainedVariable = system->unknownVariable(
+          system->solvingMethod() ==
+                  SystemOfEquations::SolvingMethod::TranscendentalMonovariable
+              ? 0
+              : i);
       quiz_assert(strcmp(obtainedVariable, expectedVariable) == 0);
     }
 
@@ -271,6 +296,7 @@ void assert_solves_with_auto_solving_range(
 
 void assert_auto_solving_range_is(const char* equation, double min, double max,
                                   const SymbolContext& symbolContext) {
+  NumericSolverScope numericSolverScope;
   solve_and_process_error(
       {equation}, symbolContext,
       [min, max, &symbolContext](SystemOfEquations* system,
@@ -287,4 +313,25 @@ void setComplexFormatAndAngleUnit(ComplexFormat complexFormat,
                                   Poincare::AngleUnit angleUnit) {
   GlobalPreferences::SharedGlobalPreferences()->setComplexFormat(complexFormat);
   GlobalPreferences::SharedGlobalPreferences()->setAngleUnit(angleUnit);
+}
+
+void assert_exact_solutions_in_range(const char* equation, double min,
+                                     double max, int numberOfSolutions) {
+  EmptySymbolContext context;
+  solve_and_process_error(
+      {equation}, context,
+      [&](SystemOfEquations* system, SystemOfEquations::Error error) {
+        quiz_assert_print_if_failure(error == NoError, equation);
+        system->setApproximateSolvingRange(Poincare::Range1D<double>(min, max));
+        quiz_assert_print_if_failure(system->exactSolve(context) == NoError,
+                                     equation);
+        quiz_assert_print_if_failure(
+            system->solvingMethod() ==
+                SystemOfEquations::SolvingMethod::TranscendentalMonovariable,
+            equation);
+        quiz_assert_print_if_failure(system->usesSolvingInterval(), equation);
+        quiz_assert_print_if_failure(
+            static_cast<int>(system->numberOfSolutions()) == numberOfSolutions,
+            equation);
+      });
 }

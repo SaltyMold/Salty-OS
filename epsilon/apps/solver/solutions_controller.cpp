@@ -234,6 +234,12 @@ void SolutionsController::viewWillAppear() {
       m_contentView.setWarningMessage(I18n::Message::OtherSolutionsMayExist);
     }
   } else if (system->solvingMethod() ==
+                 SystemOfEquations::SolvingMethod::TranscendentalMonovariable &&
+             system->incompleteSolutions()) {
+    /* Periodic families are only listed in a window around zero, and complex
+     * solutions are not computed. */
+    m_contentView.setWarningMessage(I18n::Message::OtherSolutionsMayExist);
+  } else if (system->solvingMethod() ==
                  SystemOfEquations::SolvingMethod::PolynomialMonovariable &&
              system->numberOfSolutions() == 1) {
     if (system->degree() == 2) {
@@ -282,7 +288,7 @@ void SolutionsController::handleResponderChainEvent(ResponderChainEvent event) {
       SystemOfEquations* system = App::app()->system();
       if (system->numberOfSolutions() > 0) {
         App::app()->setFirstResponder(m_contentView.selectableTableView());
-      } else if (solutionsAreApproximate()) {
+      } else if (solutionsUseInterval()) {
         selectIntervalButton();
       }
       break;
@@ -296,7 +302,7 @@ void SolutionsController::handleResponderChainEvent(ResponderChainEvent event) {
 
 bool SolutionsController::handleEvent(Ion::Events::Event event) {
   SystemOfEquations* system = App::app()->system();
-  if (!solutionsAreApproximate() || system->numberOfSolutions() == 0) {
+  if (!solutionsUseInterval() || system->numberOfSolutions() == 0) {
     return false;
   }
   if (event == Ion::Events::Down && selectedRow() == -1) {
@@ -616,9 +622,8 @@ void SolutionsController::selectIntervalButton() {
   selectRow(-1);
 }
 
-bool SolutionsController::solutionsAreApproximate() const {
-  return App::app()->system()->solvingMethod() ==
-         SystemOfEquations::SolvingMethod::GeneralMonovariable;
+bool SolutionsController::solutionsUseInterval() const {
+  return App::app()->system()->usesSolvingInterval();
 }
 
 int SolutionsController::definedVariablesMessageRow() const {
@@ -637,7 +642,7 @@ int SolutionsController::definedVariablesMessageRow() const {
 }
 
 I18n::Message SolutionsController::noSolutionMessage() {
-  if (solutionsAreApproximate()) {
+  if (solutionsUseInterval()) {
     return I18n::Message::NoSolutionInterval;
   }
   if (App::app()->equationStore()->numberOfDefinedModels() <= 1) {

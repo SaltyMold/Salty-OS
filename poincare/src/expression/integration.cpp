@@ -231,12 +231,19 @@ static Tree* IntegrateLn(const Tree* argument, const Tree* a, const Tree* b) {
   if (IsNonNullReal(c)) {
     TreeRef ua = AffineAt(c, d, a);
     TreeRef ub = AffineAt(c, d, b);
-    bool valid = IsStrictlyPositiveReal(ua) && IsStrictlyPositiveReal(ub);
+    /* u may be null on a bound: the integral is improper but convergent since
+     * u*ln(u)-u tends to 0 when u tends to 0. */
+    bool valid = (IsStrictlyPositiveReal(ua) || ua->isZero()) &&
+                 (IsStrictlyPositiveReal(ub) || ub->isZero()) &&
+                 !(ua->isZero() && ub->isZero());
     ub->removeTree();
     ua->removeTree();
     if (valid) {
       // int(ln(u), x, a, b) = (u(b)*ln(u(b))-u(b)-(u(a)*ln(u(a))-u(a)))/c
       result = DifferenceOverCoefficient(c, d, a, b, [](const Tree* u) {
+        if (u->isZero()) {
+          return (0_e)->cloneTree();
+        }
         return PatternMatching::CreateReduce(
             KAdd(KMult(KA, KLn(KA)), KMult(-1_e, KA)), {.KA = u});
       });
@@ -723,7 +730,9 @@ static Tree* Integrate(const Tree* symbol, const Tree* a, const Tree* b,
     case Type::Dep: {
       /* int(dep(f(x), {...}), x, a, b) = int(f(x), x, a, b) if the dependencies
        * hold on the whole interval, i.e. they are nonNull(x) or realPos(x)
-       * and the bounds are real with the same strict sign. */
+       * and the bounds are real with the same strict sign. Dependencies may
+       * only fail on a bound (improper integral): each integration rule is
+       * responsible for checking that the integral converges. */
       const Tree* deps = integrand->child(1);
       bool bothPositive =
           IsStrictlyPositiveReal(a) && IsStrictlyPositiveReal(b);
@@ -740,7 +749,8 @@ static Tree* Integrate(const Tree* symbol, const Tree* a, const Tree* b,
             operand, Parametric::k_localVariableId);
         valid = (dep->isNonNull() && onVariable && (bothPositive || bothNegative)) ||
                 ((dep->isNonNull() || dep->isRealPos()) && bothNonNegative &&
-                 IsPositiveOnInterval(operand, !bothPositive, true));
+                 IsPositiveOnInterval(operand, !bothPositive,
+                                      /* strict */ bothPositive));
       }
       if (valid) {
         return Integrate(symbol, a, b, integrand->child(0), force);

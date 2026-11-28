@@ -395,6 +395,7 @@ bool ApplyBeautificationSteps(
   // New multiplications may have been introduced and should be flattened
   changed = Tree::ApplyShallowTopDown(e, ShallowFlattenMult) || changed;
   changed = Variables::BeautifyToName(e) || changed;
+  changed = Dependency::RemoveDependenciesInIntegrands(e) || changed;
   return changed;
 }
 

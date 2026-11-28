@@ -48,6 +48,11 @@ struct Dependency {
   static bool ShallowBubbleUpDependencies(Tree* e);
   static bool DeepRemoveUselessDependencies(Tree* e);
   static bool ShallowRemoveUselessDependencies(Tree* e);
+  /* Dependencies kept in the integrand of integrals (they cannot be bubbled up)
+   * are only noise for the user: the integrand is still undefined where it
+   * should be when the displayed integral is parsed again. Remove them for
+   * display. */
+  static bool RemoveDependenciesInIntegrands(Tree* e);
 
   static bool RemoveDependencies(Tree* e);
 

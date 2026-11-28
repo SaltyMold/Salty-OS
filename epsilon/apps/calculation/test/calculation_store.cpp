@@ -1263,6 +1263,13 @@ QUIZ_CASE(calculation_exact_integrals) {
                       EqualSign::Approximation, "1-e^(-2)", "0.8646647168",
                       &store);
 
+  assertCalculationIs("int(ln(x),x,1,5)", DisplayOutput::ExactAndApproximate,
+                      EqualSign::Approximation, "-4+5·ln(5)", "4.047189562",
+                      &store);
+  assertCalculationIs("int(log(x),x,0,5)", DisplayOutput::ExactAndApproximate,
+                      EqualSign::Approximation, "(5(-1+ln(5)))/(ln(2)+ln(5))", "1.323377612", &store);
+  assertCalculationIs("int(ln(x)/x,x,0,1)", DisplayOutput::ExactHidden,
+                      EqualSign::Hidden, nullptr, "undef", &store);
   preferences->setComplexFormat(previousComplexFormat);
   preferences->setCasEnabled(previousCasEnabled);
   Shared::GlobalContextAccessor::Store().resetAll();

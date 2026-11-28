@@ -507,6 +507,12 @@ QUIZ_CASE(pcj_simplification_integral) {
   simplifies_to("int(x^(-3/2),x,1,4)", "1");
   simplifies_to("int(ln(x),x,1,e)", "1");
   simplifies_to("int(ln(2x+1),x,0,1)", "-1+(3×ln(3))/2");
+  simplifies_to("int(ln(x),x,0,5)", "-5+5×ln(5)");
+  simplifies_to("int(log(x),x,0,5)", "(5×(-1+ln(5)))/(ln(2)+ln(5))");
+  simplifies_to("int(1/x,x,0,1)", "int(1/x,x,0,1)");
+  simplifies_to("int(1/x^2,x,0,1)", "int(1/x^2,x,0,1)");
+  simplifies_to("int(x^(-1/2),x,0,1)", "int(1/√(x),x,0,1)");
+  simplifies_to("int(ln(x)/x,x,0,1)", "int(ln(x)/x,x,0,1)");
   simplifies_to("int(1/(x^2+4),x,0,2)", "π/8");
   simplifies_to("int(1/(x^2+1),x,0,1)", "π/4");
   // Products

@@ -320,6 +320,16 @@ ReturnType Process(const Tree* e, FloatPrecision floatPrecision,
   if (!processed) {
     return result;
   }
+  if constexpr (std::is_same_v<ComputationType, Tree*>) {
+    if (expressionType == ExpressionType::User && !result->isVar()) {
+      /* Local variables of the user expression were projected to ids. With
+       * onlyReplaceNumerical, parametric nodes can be kept in the result (e.g.
+       * an integral that cannot be computed): give their names back so that
+       * the result can be displayed. */
+      Variables::BeautifyToName(result);
+      Dependency::RemoveDependenciesInIntegrands(result);
+    }
+  }
   return CleanUpTreeStack(processed, result);
 }
 

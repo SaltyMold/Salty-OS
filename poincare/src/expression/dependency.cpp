@@ -600,6 +600,21 @@ bool Dependency::ShallowRemoveUselessDependencies(Tree* dep) {
   return changed;
 }
 
+bool Dependency::RemoveDependenciesInIntegrands(Tree* e) {
+  return Tree::ApplyShallowTopDown(e, [](Tree* e, void*) {
+    if (e->isIntegral()) {
+      Tree* integrand = e->child(Parametric::k_integrandIndex);
+      if (integrand->isDep()) {
+        integrand->removeNode();
+        // Remove the dependency list that is now right after the integrand
+        integrand->nextTree()->removeTree();
+        return true;
+      }
+    }
+    return false;
+  });
+}
+
 bool Dependency::DeepRemoveUselessDependencies(Tree* e) {
   bool changed = false;
   for (Tree* child : e->children()) {

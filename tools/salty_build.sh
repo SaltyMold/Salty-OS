@@ -5,12 +5,12 @@
 #   epsilon/output/release/n0120/userland.onboarding.allow3rdparty.B.dfu
 #   -> release/userland.onboarding.allow3rdparty.B.n0120.dfu
 #
-# Slots A and B are built for every model. In addition, n0110 gets:
+# Slots A and B are built for every model. In addition, n0110 and n0115 get:
 #   - CUSTOM_KERNEL=1                  (slots A and B)
-#       -> release/userland.onboarding.allow3rdparty.A.custom_kernel.n0110.dfu
-#       -> release/userland.onboarding.allow3rdparty.B.custom_kernel.n0110.dfu
-#   - CUSTOM_KERNEL=1 BIG_USERLAND=1   (slot A only)
-#       -> release/userland.onboarding.allow3rdparty.A.custom_kernel.big_userland.n0110.dfu
+#       -> release/userland.onboarding.allow3rdparty.A.custom_kernel.n0110|n0115.dfu
+#       -> release/userland.onboarding.allow3rdparty.B.custom_kernel.n0110|n0115.dfu
+#   - BIG_USERLAND=1   (slot A only)
+#       -> release/userland.onboarding.allow3rdparty.A.big_userland.n0110|n0115.dfu
 #
 # The web simulator is built too (PLATFORM=web, target epsilon.html):
 #       -> release/epsilon.html and release/epsilon.js
@@ -30,6 +30,10 @@ BASE_TARGET="userland.onboarding.allow3rdparty"
 EXTENSION="dfu"
 DEFAULT_PLATFORMS=(n0120 n0115 n0110 web)
 
+# Platforms built with extra flags (CUSTOM_KERNEL / BIG_USERLAND), whose
+# output must be wiped when the flags change, since make does not track it.
+FLAGGED_PLATFORMS=(n0110 n0115)
+
 if [ "$#" -gt 0 ]; then
   PLATFORMS=("$@")
 else
@@ -41,6 +45,15 @@ if command -v nproc >/dev/null 2>&1; then
 else
   JOBS="$(sysctl -n hw.ncpu)"  # macOS
 fi
+
+# is_flagged <platform>: returns 0 if the platform needs flag-change cleaning
+is_flagged() {
+  local p
+  for p in "${FLAGGED_PLATFORMS[@]}"; do
+    [ "$p" = "$1" ] && return 0
+  done
+  return 1
+}
 
 mkdir -p "$RELEASE_DIR"
 cd "$EPSILON_DIR"
@@ -66,10 +79,10 @@ build_variant() {
     targets+=("$BASE_TARGET.$slot.$EXTENSION")
   done
 
-  # Make does not track changes of CUSTOM_KERNEL / BIG_USERLAND. Only n0110
-  # is built with different flags, so only its output is wiped, each time the
-  # flags change (i.e. once per variant, never between slots).
-  if [ "$platform" = "n0110" ]; then
+  # Make does not track changes of CUSTOM_KERNEL / BIG_USERLAND. n0110 and
+  # n0115 are built with different flags, so their output is wiped, each time
+  # the flags change (i.e. once per variant, never between slots).
+  if is_flagged "$platform"; then
     echo "==> Cleaning output/release/$platform (flags change)"
     rm -rf "output/release/$platform"
   fi
@@ -118,13 +131,12 @@ for platform in "${PLATFORMS[@]}"; do
   # Standard build, slots A and B
   build_variant "$platform" "" "A B"
 
-  if [ "$platform" = "n0110" ]; then
+  if is_flagged "$platform"; then
     # Custom kernel, slots A and B
     build_variant "$platform" "custom_kernel" "A B" CUSTOM_KERNEL=1
 
-    # Custom kernel + big userland, slot A only
-    build_variant "$platform" "custom_kernel.big_userland" "A" \
-      CUSTOM_KERNEL=1 BIG_USERLAND=1
+    # Big userland, slot A only
+    build_variant "$platform" "big_userland" "A" BIG_USERLAND=1
   fi
 done
 

@@ -73,7 +73,7 @@ constexpr uint32_t SlotBOffset = ExternalFlashLength / 2;
 constexpr uint32_t SlotBOrigin = ExternalFlashOrigin + SlotBOffset;
 
 constexpr uint32_t PersistingBytesLength = StandardExternalFlashSectorLength;
-#if CUSTOM_KERNEL
+#if CUSTOM_KERNEL || BIG_USERLAND
 constexpr uint32_t PersistingBytesVirtualOrigin = ExternalFlashOrigin + StandardExternalFlashSectorLength;
 #else
 constexpr uint32_t PersistingBytesVirtualOrigin = ExternalFlashOrigin + ExternalFlashLength / 2 - PersistingBytesLength;

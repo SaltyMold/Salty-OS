@@ -145,11 +145,27 @@ void initMPU() {
   MPU.RASR()->setB(0);
   MPU.RASR()->setENABLE(true);
 
-  /* 2.7 Empty sector
-   * We have to override the sector configured by the bootloader. */
+  /* 2.7 ITCM RAM (0x0000 0000 - 0x0000 3FFF)
+   * The bootloader region configured in 2.1 is too large and its address is
+   * not aligned on its size, so it actually starts at 0x0000 0000: it makes
+   * the ITCM RAM read-only. Recent bootloaders (Upsilon) use the ITCM RAM for
+   * their static memory so that they do not conflict with the SRAM of the
+   * slots. The trampolines called by the kernel (for instance the suspend
+   * function) write to it: with a read-only ITCM, those writes fault and the
+   * device freezes when it suspends. This region overrides the previous one:
+   * the ITCM RAM is made accessible to the kernel only.
+   * This region also overrides the sector configured by the bootloader. */
   MPU.RNR()->setREGION(sector++);
-  MPU.RBAR()->setADDR(0);
-  MPU.RASR()->setENABLE(0);
+  MPU.RBAR()->setADDR(0x00000000);
+  MPU.RASR()->setSIZE(MPU::RASR::RegionSize::_16KB);
+  MPU.RASR()->setSRD(0);
+  MPU.RASR()->setAP(MPU::RASR::AccessPermission::PrivilegedRW);
+  MPU.RASR()->setXN(true);
+  MPU.RASR()->setTEX(0);
+  MPU.RASR()->setS(0);
+  MPU.RASR()->setC(0);
+  MPU.RASR()->setB(0);
+  MPU.RASR()->setENABLE(true);
 
   /* We assert that all sectors have been initialized. Otherwise, the bootloader
    * configuration is still active on the last sectors when their configuration

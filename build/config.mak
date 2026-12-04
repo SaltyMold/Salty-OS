@@ -1,6 +1,18 @@
 # You can override those settings on the command line
 
-PLATFORM ?= device
+# PLATFORM selects the calculator model: n0110 (default) or n0115.
+#   make PLATFORM=n0110 kernel.A.bin
+#   make PLATFORM=n0115 kernel.A.bin
+# Internally both are "device" platforms, the calculator is stored in MODEL.
+# "PLATFORM=device MODEL=n0110" (the former way of choosing) still works.
+PLATFORM ?= n0110
+ifneq ($(filter n0110 n0115,$(PLATFORM)),)
+override MODEL := $(PLATFORM)
+override PLATFORM := device
+endif
+ifneq ($(PLATFORM),device)
+$(error Unsupported PLATFORM "$(PLATFORM)": use PLATFORM=n0110 or PLATFORM=n0115)
+endif
 DEBUG ?= 0
 DEVELOPMENT ?= 0
 

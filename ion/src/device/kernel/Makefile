@@ -24,4 +24,7 @@ ion_device_kernel_src = $(addprefix ion/src/device/kernel/, \
   main.cpp \
 )
 
-ION_DEVICE_SFLAGS = -Iion/src/device/$(MODEL)/kernel -Iion/src/device/kernel
+ifneq ($(MODEL),$(MODEL_FAMILY))
+ION_DEVICE_SFLAGS = -Iion/src/device/$(MODEL)/kernel
+endif
+ION_DEVICE_SFLAGS += -Iion/src/device/$(MODEL_FAMILY)/kernel -Iion/src/device/kernel

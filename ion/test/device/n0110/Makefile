@@ -1,8 +1,8 @@
-test_ion_external_flash_read_src += $(addprefix ion/test/$(PLATFORM)/$(MODEL)/, \
+test_ion_external_flash_read_src += $(addprefix ion/test/$(PLATFORM)/$(MODEL_FAMILY)/, \
   external_flash_read.cpp \
 )
 
-test_ion_external_flash_write_src += $(addprefix ion/test/$(PLATFORM)/$(MODEL)/, \
+test_ion_external_flash_write_src += $(addprefix ion/test/$(PLATFORM)/$(MODEL_FAMILY)/, \
   external_flash_write.cpp \
 )
 

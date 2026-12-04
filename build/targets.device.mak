@@ -3,8 +3,8 @@ dfu_targets = $(addprefix $(BUILD_DIR)/,$(addsuffix .dfu,$(epsilon_target_varian
 .PHONY: $(dfu_targets)
 $(dfu_targets): USERLAND_STEM = $(subst .epsilon,,$(patsubst $(BUILD_DIR)/%.dfu,.%,$@))
 
-include build/targets.device.$(MODEL).mak
--include build/targets.device.$(MODEL).$(FIRMWARE_COMPONENT).mak
+include build/targets.device.$(MODEL_FAMILY).mak
+-include build/targets.device.$(MODEL_FAMILY).$(FIRMWARE_COMPONENT).mak
 
 HANDY_TARGETS_EXTENSIONS += dfu hex bin
 
@@ -37,7 +37,7 @@ $(BUILD_DIR)/%.map: $(BUILD_DIR)/%.elf
 
 .PHONY: openocd
 openocd:
-	openocd -f build/$(PLATFORM)/openocd.$(MODEL).cfg
+	openocd -f build/$(PLATFORM)/openocd.$(MODEL_FAMILY).cfg
 
-$(BUILD_DIR)/%.$(EXE): LDDEPS += $(LDSCRIPT) ion/src/$(PLATFORM)/$(MODEL)/shared/config_flash.ld ion/src/$(PLATFORM)/shared/shared_config_flash.ld
-$(BUILD_DIR)/%.$(EXE): LDFLAGS += -Lion/src/$(PLATFORM)/shared -Lion/src/$(PLATFORM)/$(MODEL)/shared
+$(BUILD_DIR)/%.$(EXE): LDDEPS += $(LDSCRIPT) ion/src/$(PLATFORM)/$(MODEL_FAMILY)/shared/config_flash.ld ion/src/$(PLATFORM)/shared/shared_config_flash.ld
+$(BUILD_DIR)/%.$(EXE): LDFLAGS += -Lion/src/$(PLATFORM)/shared -Lion/src/$(PLATFORM)/$(MODEL_FAMILY)/shared

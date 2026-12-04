@@ -296,6 +296,57 @@ void initFSMC() {
 void shutdownFSMC() {
 }
 
+/* The calculators are fitted with different LCD panels, which are told apart
+ * by their identifier (see panelIdentifier()). Each of them needs its own
+ * settings, as the stock kernel does:
+ *  - Some panels need their power/voltage registers to be set (porch, gate,
+ *    VCOM...). This is the "extended" configuration.
+ *  - Each panel has a frame rate, and some have a gamma calibration.
+ * A panel which is not listed is left with its default settings, only the
+ * frame rate is set. */
+struct PanelSettings {
+  bool extendedConfiguration;
+  uint8_t gateControl;
+  uint8_t vcom;
+  uint8_t vrh;
+  uint8_t frameRate;
+  const uint8_t * positiveGamma;
+  const uint8_t * negativeGamma;
+};
+
+constexpr static int GammaLength = 14;
+
+/* Don't forget the "static" qualifier, otherwise those arrays can be deleted
+ * before reaching send_long_command. */
+static const uint8_t gammaA[GammaLength] = {0xA2, 0x0A, 0x11, 0x0A, 0x0C, 0x1A, 0x34, 0x22, 0x4D, 0x28, 0x15, 0x13, 0x29, 0x2D};
+static const uint8_t gammaB[GammaLength] = {0xF0, 0x09, 0x0F, 0x08, 0x07, 0x03, 0x28, 0x11, 0x3C, 0x17, 0x12, 0x11, 0x28, 0x2D};
+static const uint8_t gammaC[GammaLength] = {0xC4, 0x0C, 0x13, 0x0C, 0x0E, 0x3C, 0x36, 0x44, 0x4F, 0x3A, 0x17, 0x15, 0x2B, 0x2F};
+static const uint8_t gammaDPositive[GammaLength] = {0xF0, 0x02, 0x08, 0x06, 0x07, 0x06, 0x31, 0x43, 0x48, 0x36, 0x12, 0x12, 0x2B, 0x34};
+static const uint8_t gammaDNegative[GammaLength] = {0xF0, 0x08, 0x0C, 0x0B, 0x09, 0x23, 0x31, 0x33, 0x47, 0x37, 0x14, 0x14, 0x2C, 0x32};
+static const uint8_t gammaEPositive[GammaLength] = {0xF0, 0x0D, 0x12, 0x09, 0x08, 0x14, 0x2D, 0x22, 0x43, 0x38, 0x17, 0x19, 0x2C, 0x30};
+static const uint8_t gammaENegative[GammaLength] = {0xF0, 0x09, 0x0D, 0x0A, 0x09, 0x05, 0x29, 0x43, 0x40, 0x39, 0x18, 0x16, 0x2E, 0x2E};
+
+static PanelSettings panelSettings(uint32_t panelId) {
+  switch (panelId) {
+    case 0x4E4101:
+    case 0x4E4105:
+    case 0x4E4106:
+    case 0x4E4801:
+      return {false, 0, 0, 0, 0x1E, gammaA, gammaA}; // 40 Hz frame rate
+    case 0x4E4102:
+      return {true, 0x35, 0x3C, 0x10, 0x05, gammaB, gammaB};
+    case 0x4E4601:
+      return {false, 0, 0, 0, 0x05, gammaC, gammaC};
+    case 0x4E4901:
+    case 0x4E4902:
+      return {true, 0x57, 0x1C, 0x0F, 0x0F, gammaDPositive, gammaDNegative};
+    case 0x4E5401:
+      return {true, 0x35, 0x3C, 0x10, 0x05, gammaEPositive, gammaENegative};
+    default:
+      return {false, 0, 0, 0, 0x05, nullptr, nullptr};
+  }
+}
+
 void initPanel() {
   send_command(Command::Reset);
   Timing::msleep(5);
@@ -303,22 +354,28 @@ void initPanel() {
   send_command(Command::SleepOut);
   Timing::msleep(5);
 
-  send_command(Command::PixelFormatSet, 0x05);
+  PanelSettings settings = panelSettings(panelIdentifier());
+
+  send_command(Command::PixelFormatSet, 0x55);
   send_command(Command::TearingEffectLineOn, 0x00);
-  send_command(Command::FrameRateControl, 0x1E); // 40 Hz frame rate
+
+  if (settings.extendedConfiguration) {
+    static const uint8_t porch[] = {0x0C, 0x0C, 0x00, 0x33, 0x33};
+    send_long_command(Command::PorchSetting, sizeof(porch), porch);
+    send_command(Command::LCMControl, 0x2C);
+    send_command(Command::VDVVRHCommandEnable, 0x01);
+    send_command(Command::VDVSet, 0x20);
+    send_command(Command::PowerControl1, 0xA4, 0xA1);
+    send_command(Command::GateControl, settings.gateControl);
+    send_command(Command::VCOMSetting, settings.vcom);
+    send_command(Command::VRHSet, settings.vrh);
+  }
+  send_command(Command::FrameRateControl, settings.frameRate);
 
   // Calibration
-  const uint8_t * gammaCalibration = nullptr;
-  uint32_t panelId = panelIdentifier();
-  if (panelId == 0x4E4101 || panelId == 0x4E4801) {
-    /* Don't forget the "static" qualifier, otherwise this array can be deleted
-     * before reaching send_long_command. */
-    static const uint8_t calibration[] = {0xA2, 0xA, 0x11, 0xA, 0xC, 0x1A, 0x34, 0x22, 0x4D, 0x28, 0x15, 0x13, 0x29, 0x2D};
-    gammaCalibration = calibration;
-  }
-  if (gammaCalibration != nullptr) {
-    send_long_command(Command::PositiveVoltageGammaControl, 14, gammaCalibration);
-    send_long_command(Command::NegativeVoltageGammaControl, 14, gammaCalibration);
+  if (settings.positiveGamma != nullptr) {
+    send_long_command(Command::PositiveVoltageGammaControl, GammaLength, settings.positiveGamma);
+    send_long_command(Command::NegativeVoltageGammaControl, GammaLength, settings.negativeGamma);
   }
 
   if (Config::DisplayInversion) {

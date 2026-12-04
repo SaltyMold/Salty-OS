@@ -17,6 +17,7 @@ info:
 	@echo "EPSILON_APPS = $(EPSILON_APPS)"
 	@echo "EPSILON_I18N = $(EPSILON_I18N)"
 	@echo "PLATFORM" = $(PLATFORM)
+	@echo "MODEL" = $(MODEL)
 	@echo "DEBUG" = $(DEBUG)
 	@echo "EPSILON_GETOPT" = $(EPSILON_GETOPT)
 	@echo "ESCHER_LOG_EVENTS_BINARY" = $(ESCHER_LOG_EVENTS_BINARY)
@@ -27,6 +28,9 @@ info:
 
 .PHONY: help
 help:
+	@echo "Choose the calculator with PLATFORM=n0110 (default) or PLATFORM=n0115, e.g.:"
+	@echo "  make PLATFORM=n0115 kernel.A.bin"
+	@echo ""
 	@echo "Device targets"
 	@echo "  make epsilon_flash"
 	@echo "  make epsilon.dfu"

@@ -25,11 +25,16 @@ namespace Events {
 // ion/src/shared/events.h
 
 Keyboard::State sPreemtiveState(0);
+/* Last non-empty keyboard state seen since the last call to handlePreemption.
+ * Any key interrupts the AnyKey checkpoint, and not only the preemptive ones. */
+Keyboard::State sAnyKeyState(0);
 bool sStalling = false;
 
 bool handlePreemption(bool stalling) {
   Ion::Keyboard::State currentPreemptiveState = sPreemtiveState;
+  Ion::Keyboard::State currentAnyKeyState = sAnyKeyState;
   sPreemtiveState = Ion::Keyboard::State(0);
+  sAnyKeyState = Ion::Keyboard::State(0);
 
   if (currentPreemptiveState.keyDown(Keyboard::Key::Home)) {
     if (Device::CircuitBreaker::hasCheckpoint(CircuitBreaker::CheckpointType::Home)) {
@@ -45,13 +50,22 @@ bool handlePreemption(bool stalling) {
       Device::CircuitBreaker::loadCheckpoint(CircuitBreaker::CheckpointType::Home);
       return true;
     }
+    // The OnOff key only suspends the device, it does not interrupt anything else
+    return false;
   } else if (currentPreemptiveState.keyDown(Keyboard::Key::Back)) {
-    if (stalling && Device::CircuitBreaker::hasCheckpoint(CircuitBreaker::CheckpointType::User)) {
-      Device::CircuitBreaker::loadCheckpoint(CircuitBreaker::CheckpointType::User);
+    if (stalling && Device::CircuitBreaker::hasCheckpoint(CircuitBreaker::CheckpointType::Back)) {
+      Device::CircuitBreaker::loadCheckpoint(CircuitBreaker::CheckpointType::Back);
       return true;
     }
   } else {
     assert(currentPreemptiveState == Ion::Keyboard::State(0));
+  }
+
+  /* No checkpoint of higher priority was loaded: if the device is stalling,
+   * any key interrupts the AnyKey checkpoint. */
+  if (stalling && currentAnyKeyState != Ion::Keyboard::State(0) && Device::CircuitBreaker::hasCheckpoint(CircuitBreaker::CheckpointType::AnyKey)) {
+    Device::CircuitBreaker::loadCheckpoint(CircuitBreaker::CheckpointType::AnyKey);
+    return true;
   }
   return false;
 }
@@ -132,11 +146,15 @@ bool waitForInterruptingEvent(int maximumDelay, int * timeout) {
 
 void resetPendingKeyboardState() {
   sPreemtiveState = Ion::Keyboard::State(0);
+  sAnyKeyState = Ion::Keyboard::State(0);
 }
 
 void setPendingKeyboardStateIfPreemtive(Keyboard::State state) {
   if (state.keyDown(Ion::Keyboard::Key::Home) || state.keyDown(Ion::Keyboard::Key::Back) || state.keyDown(Ion::Keyboard::Key::OnOff)) {
     sPreemtiveState = state;
+  }
+  if (state != Ion::Keyboard::State(0)) {
+    sAnyKeyState = state;
   }
 }
 
@@ -344,7 +362,13 @@ void stall() {
   /* Flush keyboard state to push preemptive state only, to avoid delayed
    * reaction. HandlePreemption will flush it again if necessary. */
   Keyboard::Queue::sharedQueue()->flush(false);
-  Keyboard::Queue::sharedQueue()->push(Ion::Events::sPreemtiveState);
+  /* The state of the key that will interrupt the AnyKey checkpoint is kept in
+   * the queue: the key will be handled once the execution has jumped back. */
+  Ion::Keyboard::State pendingState = Ion::Events::sPreemtiveState;
+  if (pendingState == Ion::Keyboard::State(0) && Device::CircuitBreaker::hasCheckpoint(Ion::CircuitBreaker::CheckpointType::AnyKey)) {
+    pendingState = Ion::Events::sAnyKeyState;
+  }
+  Keyboard::Queue::sharedQueue()->push(pendingState);
 
   if (Ion::Events::handlePreemption(true)) {
     return;

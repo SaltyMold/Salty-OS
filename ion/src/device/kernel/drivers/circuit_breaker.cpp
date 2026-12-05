@@ -136,16 +136,16 @@ enum class InternalStatus {
 InternalStatus sInternalStatus = InternalStatus::Loaded;
 CheckpointType sCheckpointType = CheckpointType::Home;
 
-constexpr static int k_numberOfCheckpointTypes = 2;
+constexpr static int k_numberOfCheckpointTypes = static_cast<int>(CheckpointType::NumberOfCheckpoints);
 
 static int s_numberOfLocks = 0;
 
 // Process snapshots
 uint8_t sProcessStackSnapshot[k_numberOfCheckpointTypes][k_processStackSnapshotMaxSize];
-uint8_t * sProcessStackSnapshotAddress[k_numberOfCheckpointTypes] = {nullptr, nullptr};
+uint8_t * sProcessStackSnapshotAddress[k_numberOfCheckpointTypes] = {nullptr, nullptr, nullptr};
 // Main snapshots
 uint8_t sMainStackSnapshot[k_numberOfCheckpointTypes][k_mainStackSnapshotMaxSize];
-uint8_t * sMainStackSnapshotAddress[k_numberOfCheckpointTypes] = {nullptr, nullptr};
+uint8_t * sMainStackSnapshotAddress[k_numberOfCheckpointTypes] = {nullptr, nullptr, nullptr};
 // Registers buffers
 jmp_buf sRegisters[k_numberOfCheckpointTypes];
 
@@ -172,10 +172,16 @@ bool hasCheckpoint(CheckpointType type) {
   return processStackPointer - stackPointerForType < 0;
 }
 
-void unsetCheckpoint(CheckpointType type) {
-  if (type == CheckpointType::Home) {
-    Device::CircuitBreaker::unsetCheckpoint(CheckpointType::User);
+/* Unset all the checkpoints of lower priority than type: they would keep
+ * references to an unwound stack. */
+static void unsetLowerCheckpoints(CheckpointType type) {
+  for (int i = static_cast<int>(type) + 1; i < k_numberOfCheckpointTypes; i++) {
+    sProcessStackSnapshotAddress[i] = nullptr;
   }
+}
+
+void unsetCheckpoint(CheckpointType type) {
+  unsetLowerCheckpoints(type);
   sProcessStackSnapshotAddress[static_cast<int>(type)] = nullptr;
 }
 
@@ -206,11 +212,14 @@ void loadCheckpoint(CheckpointType type) {
     }
     return;
   }
-  Keyboard::Queue::sharedQueue()->flush();
-  /* Unset lower checkpoints to avoid keeping references to an unwound stack. */
-  if (type == CheckpointType::Home) {
-    Device::CircuitBreaker::unsetCheckpoint(CheckpointType::User);
+  if (type != CheckpointType::AnyKey) {
+    /* The keyboard event that interrupted the execution is consumed by the Home
+     * and Back checkpoints. On the contrary, an AnyKey checkpoint only
+     * interrupts a computation: the event must still be handled afterwards. */
+    Keyboard::Queue::sharedQueue()->flush();
   }
+  /* Unset lower checkpoints to avoid keeping references to an unwound stack. */
+  unsetLowerCheckpoints(type);
   setPendingAction(type, InternalStatus::PendingLoadCheckpoint);
 }
 

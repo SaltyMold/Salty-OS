@@ -8,8 +8,13 @@ namespace Ion {
 namespace CircuitBreaker {
 
 enum class CheckpointType : uint8_t {
-  Home, // Checkpoint where the code jumps on Home Event
-  User, // Checkpoint where the code jumps on Back Event if the device is stalling
+  /* Same values as in the Epsilon 26 userland, sorted by order of priority.
+   * Loading a checkpoint unsets all the checkpoints of lower priority (the ones
+   * that come after it), as they are located in the unwound stack. */
+  Home = 0, // Checkpoint where the code jumps on Home Event
+  Back = 1, // Checkpoint where the code jumps on Back Event if the device is stalling
+  AnyKey = 2, // Checkpoint where the code jumps on any keyboard Event if the device is stalling
+  NumberOfCheckpoints
 };
 
 enum class Status : uint8_t {

@@ -1,7 +1,6 @@
 #include "app_cell.h"
 
 #include <assert.h>
-#include <apps/exam_mode_manager.h>
 #include <escher/theme/color_picker.h>
 #include <escher/theme/salty_palette.h>
 #include <escher/transparent_themed_image_view.h>
@@ -29,7 +28,7 @@ KDColor highlightBoxColor() {
 void fillWallpaperLineRange(KDRect nameRect, int globalX, int globalY,
                             int nameHeight, KDColor* buffer, int rectHeight,
                             int rectWidth) {
-  if (!ThemeManager::hasWallpaper() || ExamModeManager::ExamMode().isActive()) {
+  if (!ThemeManager::hasWallpaper()) {
     // No Theme Area flashed, or the selected theme has no wallpaper: fall
     // back to a flat background instead of reading garbage.
     for (int i = 0; i < rectHeight * rectWidth; i++) {
@@ -77,7 +76,7 @@ void fillWallpaperLineRange(KDRect nameRect, int globalX, int globalY,
 // itself as blank, or it keeps showing whatever it last displayed.
 void fillWholeCellWallpaper(KDContext* ctx, KDRect bounds, int globalX,
                             int globalY, int nameHeight) {
-  if (!ThemeManager::hasWallpaper() || ExamModeManager::ExamMode().isActive()) {
+  if (!ThemeManager::hasWallpaper()) {
     ctx->fillRect(bounds, wallpaperColor());
     return;
   }
@@ -257,8 +256,7 @@ void fillRoundedIcon(KDContext* ctx, KDRect iconRect, KDRect clip,
   const int h = clip.height();
   const int x1 = x0 + w;
 
-  const bool useWallpaper =
-      ThemeManager::hasWallpaper() && !ExamModeManager::ExamMode().isActive();
+  const bool useWallpaper = ThemeManager::hasWallpaper();
   const int wallpaperWidth = useWallpaper ? ThemeManager::wallpaperWidth() : 0;
   const KDColor flatColor = wallpaperColor();
 
@@ -330,7 +328,7 @@ bool AppCell::hasThemedIcon() const {
 }
 
 bool AppCell::shouldRoundCustomIcon() const {
-  return ThemeManager::hasWallpaper() && (ThemeManager::isValid() || m_pointerNameView.text() != nullptr) && !ExamModeManager::ExamMode().isActive();
+  return ThemeManager::hasWallpaper() && (ThemeManager::isValid() || m_pointerNameView.text() != nullptr);
 }
 
 KDRect AppCell::iconRect() const {

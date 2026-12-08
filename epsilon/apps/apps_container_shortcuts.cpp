@@ -56,6 +56,10 @@ void AppsContainer::handleShortcuts() {
 }
 
 bool AppsContainer::changeTheme(int offset) {
+  if (ThemeManager::isRestrictedByExamMode()) {
+    // Only Epsilon's default theme is allowed during an exam
+    return false;
+  }
   int targetTheme = ThemeManager::selectedTheme() + offset;
   if (targetTheme < 0 || targetTheme >= ThemeManager::themeCount()) {
     return false;
@@ -71,7 +75,8 @@ void AppsContainer::applyPendingThemeArea() {
   const bool areaChanged = ThemeManager::applyPendingThemeArea();
   const int requested = Ion::Simulator::ThemeArea::takeRequestedSelection();
   bool selectionChanged = false;
-  if (requested >= 0 && requested < ThemeManager::themeCount() &&
+  if (!ThemeManager::isRestrictedByExamMode() && requested >= 0 &&
+      requested < ThemeManager::themeCount() &&
       requested != ThemeManager::selectedTheme()) {
     ThemeManager::selectTheme(requested);
     selectionChanged = true;

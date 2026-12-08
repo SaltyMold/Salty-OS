@@ -5,6 +5,7 @@
 #include <string.h>
 
 #include "apps/apps_container.h"
+#include "apps/exam_mode_manager.h"
 #include "apps/home/app.h"
 
 #if !PLATFORM_DEVICE
@@ -101,6 +102,10 @@ const ThemeEntry* ThemeManager::entry(int index) {
   const uint8_t* base =
       reinterpret_cast<const uint8_t*>(areaBase()) + sizeof(ThemeAreaHeader);
   return reinterpret_cast<const ThemeEntry*>(base) + index;
+}
+
+bool ThemeManager::isRestrictedByExamMode() {
+  return ExamModeManager::ExamMode().isActive();
 }
 
 void ThemeManager::selectTheme(int index) {

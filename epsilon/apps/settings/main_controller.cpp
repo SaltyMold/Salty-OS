@@ -117,13 +117,16 @@ MainController::MainController(Responder* parentResponder)
          &m_examModeController);
   assert(subControllerForCell(messageAtModelIndex(k_indexOfExamModeCell + 1)) ==
          &m_pressToTestController);
+  // Assert the Themes cell is correctly placed.
+  assert(messageAtModelIndex(k_indexOfThemesCell) ==
+         I18n::Message::ThemesTitle);
 }
 
 bool MainController::handleEvent(Ion::Events::Event event) {
   int index = selectedRow();
   if (event == Ion::Events::Zero) {
     int aboutIndex = s_aboutIndex - !hasExamModeCell() - !hasPressToTestCell() -
-                     !hasTestModeCell();
+                     !hasTestModeCell() - !hasThemesCell();
     if (index != aboutIndex) {
       m_selectableListView.selectCell(aboutIndex);
       return true;
@@ -189,7 +192,7 @@ int MainController::numberOfRows() const {
   assert(hideExamModes() ||
          hasExamModeCell() + hasPressToTestCell() + hasTestModeCell() == 1);
   return model()->numberOfChildren() + hasExamModeCell() +
-         hasPressToTestCell() + hasTestModeCell() - 3;
+         hasPressToTestCell() + hasTestModeCell() - 3 - !hasThemesCell();
 };
 
 KDCoordinate MainController::nonMemoizedRowHeight(int row) {
@@ -401,11 +404,20 @@ bool MainController::hasTestModeCell() const {
          ExamModeManager::ExamMode().ruleset() == ExamMode::Ruleset::Off;
 }
 
+bool MainController::hasThemesCell() const {
+  return !ExamModeManager::ExamMode().isActive();
+}
+
 int MainController::getModelIndex(int index) const {
   /* Return the index of the model from the index of the displayed row.
-   * Up until k_indexOfExamModeCell, no cell is hidden, the index is the same.
+   * Up until k_indexOfThemesCell, no cell is hidden, the index is the same.
+   * Then the Themes cell is hidden during an exam.
+   * Up until k_indexOfExamModeCell, no other cell is hidden.
    * Then, either the exam mode or the press-to-test cell is hidden. */
   assert(index >= 0 && index < numberOfRows());
+  if (!hasThemesCell() && index >= k_indexOfThemesCell) {
+    index += 1;
+  }
   if (index > k_indexOfExamModeCell) {
     index += 3 - hasExamModeCell() - hasPressToTestCell() - hasTestModeCell();
   } else if (index == k_indexOfExamModeCell) {

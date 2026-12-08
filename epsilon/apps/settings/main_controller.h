@@ -61,6 +61,8 @@ class MainController : public Escher::SelectableListViewController<
   ViewController* subControllerForCell(I18n::Message cellMessage);
   bool hasExamModeCell() const;
   bool hasPressToTestCell() const;
+  // The Themes cell is hidden during an exam: themes are user data
+  bool hasThemesCell() const;
   int getModelIndex(int index) const;
 
   // Cell type
@@ -69,6 +71,7 @@ class MainController : public Escher::SelectableListViewController<
   constexpr static int k_popUpCellType = 2;
   constexpr static int k_resetCellType = 3;
   // Model index
+  constexpr static int k_indexOfThemesCell = 9;
   constexpr static int k_indexOfExamModeCell = 12;
   // Max number of visible cells
   constexpr static int k_numberOfSimpleChevronCells =

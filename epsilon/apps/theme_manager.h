@@ -34,6 +34,7 @@ class ThemeManager {
   static int selectedTheme() { return s_selectedTheme; }
   // No-op (keeps previous selection) if index is out of range.
   static void selectTheme(int index);
+  static bool isRestrictedByExamMode();
 
   // --- Wallpaper of the CURRENTLY SELECTED theme ----------------------
   // All of these read the currently selected theme's entry; they return

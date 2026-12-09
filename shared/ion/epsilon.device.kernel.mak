@@ -1,138 +1,143 @@
+# Kernel sources, ported from the Epsilon 18 kernel (Salty-OS version-18
+# branch) into the modern shared/ion tree.
+#
+# The legacy kernel keeps its own internal source layout under
+# src/device/core/{device,include,kernel_shared}. It is compiled against its
+# own copies of the Epsilon 18 public headers and shared Ion implementation,
+# which is why the include directories below are added for the kernel objects
+# only.
+#
+# Only n0110 and n0115 are supported by this kernel: n0120 has a different MCU
+# (STM32H7) and still needs an official Epsilon 26 kernel.
+
+_kernel_core := $(PATH_ion)/src/device/core
+
 _sources_ion_kernel := \
-$(addprefix shared/, \
-  console_line.cpp:+kernelassert \
-  display.cpp \
-  display_context.cpp:+kernelassert \
+$(addprefix device/core/device/kernel/, \
+  boot/isr.c \
+  boot/rt0.cpp \
+  drivers/assert.cpp \
+  drivers/authentication.cpp \
+  drivers/battery.cpp \
+  drivers/board.cpp \
+  drivers/circuit_breaker.cpp \
+  drivers/compilation_flags.cpp \
+  drivers/display.cpp \
+  drivers/events.cpp \
+  drivers/exam_mode.cpp \
+  drivers/kernel_header.cpp \
+  drivers/keyboard.cpp \
+  drivers/led.cpp \
+  drivers/power.cpp \
+  drivers/salty_kernel_header.cpp \
+  drivers/svcall_handler.cpp \
+  drivers/svcall_handler_as.S \
+  drivers/swd.cpp \
+  drivers/timing.cpp \
+  drivers/usb.cpp \
+  drivers/wakeup.cpp \
+  main.cpp \
+) \
+$(addprefix device/core/device/n0110/kernel/, \
+  boot/rt0.cpp \
+  drivers/board.cpp \
+  drivers/cortex_control.S \
+  drivers/exam_mode_device.cpp \
+  drivers/external_flash.cpp \
+  drivers/fcc_id.cpp \
+  drivers/flash_privileged.cpp \
+  drivers/led.cpp \
+  drivers/power.cpp \
+) \
+$(addprefix device/core/device/shared/, \
+  boot/rt0.cpp \
+  boot/ssp.c \
+  drivers/backlight.cpp \
+  drivers/backlight_advanced.cpp \
+  drivers/base64.cpp \
+  drivers/battery.cpp \
+  drivers/battery_charge.cpp \
+  drivers/board_frequency.cpp \
+  drivers/board_privileged.cpp \
+  drivers/board_unprivileged.cpp \
+  drivers/crc32.cpp \
+  drivers/display.cpp \
+  drivers/internal_flash.cpp \
+  drivers/internal_flash_otp.cpp \
+  drivers/keyboard.cpp \
+  drivers/led.cpp \
+  drivers/power.cpp \
+  drivers/random.cpp \
+  drivers/reset.cpp \
+  drivers/serial_number.cpp \
+  drivers/timing.cpp \
+  drivers/usb.cpp \
+  drivers/usb_privileged.cpp \
+  drivers/usb_unprivileged.cpp \
+  drivers/wakeup.cpp \
+) \
+$(addprefix device/core/device/n0110/shared/drivers/, \
+  board_privileged.cpp \
+  board_unprivileged.cpp \
+  cache.cpp \
+  flash_privileged.cpp \
+  flash_unprivileged.cpp \
+  power_configuration.cpp \
+  trampoline.cpp \
+  usb.cpp \
+) \
+$(addprefix device/core/kernel_shared/, \
+  crc32_eat_byte.cpp \
   events.cpp \
   events_modifier.cpp \
   keyboard.cpp \
   keyboard_queue.cpp \
-  layout_events/$(ION_variant)/layout_events.cpp \
-) \
-$(addprefix device/shared/boot/, \
-  rt0.cpp \
-  rt0_no_init_array.cpp \
-  ssp.c \
-) \
-$(addprefix device/shared/drivers/, \
-  assert.cpp:+kernelassert \
-  base64.cpp \
-  board_unprivileged.cpp \
-  console_display.cpp:+kernelassert \
-  flash_information.cpp\
-  serial_number.cpp \
-  trampoline.cpp \
-  usb_unprivileged.cpp \
-) \
-$(addprefix device/core/device/shared-core/drivers/, \
-  backlight.cpp \
-  backlight_advanced.cpp \
-  battery_$(_ion_mcu_suffix).cpp \
-  battery_charge.cpp \
-  board_frequency_$(_ion_mcu_suffix).cpp \
-  board_privileged.cpp \
-  board_privileged_$(_ion_mcu_suffix).cpp \
-  cache.cpp \
-  crc32.cpp \
-  display.cpp \
-  display_shortcut.cpp:+kernelassert \
-  flash_write.cpp \
-  internal_flash.cpp \
-  internal_flash_$(_ion_mcu_suffix).cpp \
-  internal_flash_otp.cpp \
-  keyboard.cpp \
-  keyboard_epsilon.cpp \
-  keyboard_$(_ion_mcu_suffix).cpp \
-  led.cpp \
-  option_bytes.cpp \
-  option_bytes_$(_ion_mcu_suffix).cpp \
-  power_$(_ion_mcu_suffix).cpp \
-  power_standby_$(_ion_mcu_suffix).cpp \
-  random.cpp \
-  random_$(_ion_mcu_suffix).cpp \
-  reset.cpp \
-  swd.cpp \
-  timing.cpp \
-  usb.cpp \
-  usb_gpio_$(PLATFORM).cpp \
-  wakeup.cpp \
-) \
-$(addprefix device/core/device/kernel/, \
-  main.cpp \
-  warning_display.cpp:+allow3rdparty \
-) \
-$(addprefix device/core/device/kernel/boot/, \
-  isr_$(_ion_mcu_suffix).c \
-  rt0.cpp \
-) \
-$(addprefix device/core/device/kernel/drivers/, \
-  authentication.cpp:+allow3rdparty \
-  authentication_$(_ion_mcu_suffix).cpp:+allow3rdparty \
-  authentication_strict.cpp:-allow3rdparty \
-  battery.cpp \
-  battery_level_$(_ion_mcu_suffix).cpp \
-  board.cpp \
-  board_$(_ion_mcu_suffix).cpp \
-  board_third_party.cpp:+allow3rdparty \
-  board_third_party_strict.cpp:-allow3rdparty \
-  circuit_breaker.cpp \
-  compilation_flags.cpp \
-  cortex_control.S \
-  crc32.cpp \
-  display.cpp \
-  events.cpp \
-  external_flash.cpp \
-  fcc_id.cpp \
-  flash_authorizations.cpp \
-  flash_write_with_interruptions.cpp \
-  init.cpp \
-  kernel_header.cpp \
-  keyboard.cpp \
-  keyboard_$(_ion_mcu_suffix).cpp \
-  led.cpp \
-  led_update.cpp \
-  power.cpp \
-  power_$(_ion_mcu_suffix).cpp \
-  reset_$(_ion_mcu_suffix).cpp \
-  serial_number.cpp \
-  svcall_handler.cpp \
-  svcall_handler_as.S \
-  timing.cpp \
-  usb.cpp \
-  wakeup.cpp \
-  wakeup_$(_ion_mcu_suffix).cpp \
-) \
-
-ifeq ($(PLATFORM),n0120)
-_sources_ion_kernel += $(addprefix device/core/device/shared-core/drivers/, \
-  board_power_supply_stm32h.cpp \
-  keyboard_pins_stm32h.cpp \
+  keyboard/layout_B3/layout_events.cpp \
 )
-endif
 
-ifneq ($(EMBED_EXTRA_DATA),0)
+_kernel_include_dirs := \
+  $(_kernel_core)/include \
+  $(_kernel_core) \
+  $(_kernel_core)/device/kernel \
+  $(_kernel_core)/device/$(PLATFORM)/kernel \
+  $(_kernel_core)/device/n0110/kernel \
+  $(_kernel_core)/device/$(PLATFORM)/shared \
+  $(_kernel_core)/device/$(PLATFORM) \
+  $(_kernel_core)/device/n0110/shared \
+  $(_kernel_core)/device/n0110 \
+  $(_kernel_core)/device/shared \
+  $(_kernel_core)/device \
+  $(_kernel_core)/include/ion/keyboard \
+  $(_kernel_core)/include/ion/keyboard/layout_B3
 
-_additional_objects := $(call generated_sources_for, kernel/$(PATH_ion)/src/trampoline.o kernel/$(PATH_ion)/src/bootloader.o)
+# The headers of the legacy kernel must take precedence over the modern Ion
+# headers for the kernel objects only. This rule is parsed while importing the
+# ion module, i.e. before the goal adds the public -I flags, so these paths are
+# searched first.
+$(call all_targets_named,kernel/kernel%$(EXECUTABLE_EXTENSION)): SFLAGS += $(addprefix -I,$(_kernel_include_dirs))
 
-$(call generated_sources_for, kernel/$(PATH_ion)/src/trampoline.o): $(call generated_sources_for, kernel/$(PATH_ion)/src/bootloader.o)
-	@ :
+# Version information embedded in the kernel header. Keep the ABI version of
+# the kernel (Epsilon 26.x) independent from the userland APP_VERSION.
+KERNEL_SOFTWARE_VERSION ?= 26.1.0
+initializer_list = $(shell echo $(1) | sed "s/\(.\)/'\1',/g")0
 
-$(call generated_sources_for, kernel/$(PATH_ion)/src/bootloader.o): $(call generated_sources_for, bootloader/bootloader.elf)
-	$(call rule_label, OBJCOPY)
-	$(Q) $(OBJCOPY) -O binary -S -R .trampoline -R .pseudo_otp -R .unused_flash $< $(@:.o=.bin)
-	$(Q) $(OBJCOPY) -O binary -S -j .trampoline $< $(@:bootloader.o=trampoline.bin)
-	$(Q) $(OBJCOPY) -I binary -O elf32-littlearm -B arm --rename-section .data=.bootloader $(@:.o=.bin) $@
-	$(Q) $(OBJCOPY) -I binary -O elf32-littlearm -B arm --rename-section .data=.trampoline $(@:bootloader.o=trampoline.bin) $(@:bootloader.o=trampoline.o)
-
-endif
+$(call all_objects_for,$(PATH_ion)/src/device/core/device/kernel/drivers/kernel_header.cpp): SFLAGS += -DPATCH_LEVEL="$(call initializer_list,$(COMMIT_HASH))" -DEPSILON_VERSION="$(call initializer_list,$(KERNEL_SOFTWARE_VERSION))"
 
 _ldflags_ion_kernel := \
-  $(_additional_objects) \
-  -Wl,-T,$(PATH_ion)/src/device/core/device/kernel/flash/kernel_A.ld:+A \
-  -Wl,-T,$(PATH_ion)/src/device/core/device/kernel/flash/kernel_B.ld:+B \
+  -Wl,-T,$(PATH_ion)/src/device/core/device/n0110/kernel/kernel_A_flash.ld:+A \
+  -Wl,-T,$(PATH_ion)/src/device/core/device/n0110/kernel/kernel_B_flash.ld:+B \
+  -L$(PATH_ion)/src/device/core/device/n0110/shared \
+  -L$(PATH_ion)/src/device/core/device/shared \
+  -L$(PATH_ion)/src/device/core/device/n0110/kernel \
+  -L$(PATH_ion)/src/device/core/device/kernel \
   -L$(PATH_ion)/src/device/core/device/kernel/flash
 
 _lddeps_ion_kernel := \
-  $(_additional_objects) \
-  $(PATH_ion)/src/device/core/device/kernel/flash/kernel_A.ld:+A \
-  $(PATH_ion)/src/device/core/device/kernel/flash/kernel_B.ld:+B
+  $(PATH_ion)/src/device/core/device/n0110/kernel/kernel_A_flash.ld:+A \
+  $(PATH_ion)/src/device/core/device/n0110/kernel/kernel_B_flash.ld:+B \
+  $(PATH_ion)/src/device/core/device/n0110/shared/config_flash.ld \
+  $(PATH_ion)/src/device/core/device/n0110/shared/config_slot_a.ld \
+  $(PATH_ion)/src/device/core/device/n0110/shared/config_slot_b.ld \
+  $(PATH_ion)/src/device/core/device/kernel/shared_kernel_flash.ld \
+  $(PATH_ion)/src/device/core/device/n0110/kernel/flash/prologue.ld \
+  $(PATH_ion)/src/device/core/device/n0110/kernel/flash/canary.ld

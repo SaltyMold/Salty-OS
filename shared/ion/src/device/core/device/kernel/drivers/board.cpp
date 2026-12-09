@@ -1,0 +1,119 @@
+#include "board.h"
+#include <boot/isr.h>
+#include <shared-core/drivers/backlight.h>
+#include <shared-core/drivers/battery.h>
+#include <config/clocks.h>
+#include <shared-core/drivers/display.h>
+#include <kernel/drivers/events.h>
+#include <kernel/drivers/led.h>
+#include <kernel/drivers/swd.h>
+#include <kernel/drivers/timing.h>
+#include <shared-core/drivers/usb_privileged.h>
+#include <kernel/drivers/authentication.h>
+#include <kernel/drivers/circuit_breaker.h>
+#include <kernel/drivers/keyboard.h>
+#include <kernel/drivers/timing.h>
+#include <shared-core/regs/regs.h>
+#include <config/board.h>
+#include <shared-core/drivers/usb.h>
+
+namespace Ion {
+namespace Device {
+namespace Board {
+
+using namespace Regs;
+
+void shutdown() {
+  shutdownPeripherals();
+  shutdownPeripheralsClocks();
+}
+
+void initPeripherals(bool fromBootloader) {
+  if (!fromBootloader) {
+    Display::init();
+    Backlight::init();
+    Battery::init();
+    USB::init();
+  }
+  Keyboard::init(fromBootloader);
+  LED::init();
+  SWD::init();
+  Timing::init();
+  Events::init();
+  CircuitBreaker::init();
+}
+
+void shutdownPeripherals(bool keepLEDAwake) {
+  CircuitBreaker::shutdown();
+  Events::shutdown();
+  Timing::shutdown();
+  SWD::shutdown();
+  if (!keepLEDAwake) {
+    LED::shutdown();
+  }
+  Keyboard::shutdown();
+  USB::shutdown();
+  Battery::shutdown();
+  Backlight::shutdown();
+  Display::shutdown();
+  shutdownCompensationCell();
+}
+
+void initInterruptionPriorities() {
+  // Init SVCall interrupt priorities
+  // SVCall should be interruptible by EXTI/systick/Timers interruptions
+  CORTEX.SHPR2()->setSVCALL_PRI(static_cast<uint8_t>(NVIC::NVIC_IPR::InterruptionPriority::Medium));
+  // pendSV has the lowest priority to be executed when no other interruptions are queued
+  CORTEX.SHPR3()->setPENDSV_PRI(static_cast<uint8_t>(NVIC::NVIC_IPR::InterruptionPriority::Low));
+}
+
+void initInterruptions() {
+  Keyboard::initInterruptions();
+  Events::initInterruptions();
+  Timing::initInterruptions();
+  CircuitBreaker::initInterruptions();
+}
+
+void shutdownInterruptions() {
+  CircuitBreaker::shutdownInterruptions();
+  Timing::shutdownInterruptions();
+  Events::shutdownInterruptions();
+  Keyboard::shutdownInterruptions();
+}
+
+void setClockLowFrequency() {
+  // TODO: Update TIM3 prescaler or ARR to avoid irregular LED blinking
+  // Change the systick frequency to compensate the HCLK frequency change
+  Device::Timing::setSysTickFrequency(Ion::Device::Clocks::Config::HCLKLowFrequency);
+  RCC.CFGR()->setHPRE(Clocks::Config::AHBLowFrequencyPrescalerReg);
+}
+
+extern Frequency sStandardFrequency;
+
+void setClockStandardFrequency() {
+  if (sStandardFrequency == Frequency::Low) {
+    return setClockLowFrequency();
+  }
+  assert(sStandardFrequency == Frequency::High);
+  // TODO: Update TIM3 prescaler or ARR to avoid irregular LED blinking
+  // Change the systick frequency to compensate the KCLK frequency change
+  RCC.CFGR()->setHPRE(RCC::CFGR::AHBPrescaler::SysClk);
+  Device::Timing::setSysTickFrequency(Ion::Device::Clocks::Config::HCLKFrequency);
+}
+
+void updateClearanceLevelForExternalApps() {
+  // Nothing to do: the clearance level is always NumWorks.
+}
+
+void updateClearanceLevelForUnauthenticatedUserland() {
+  // Nothing to do: there is no authentication.
+}
+
+bool addressInUserlandRAM(void * address) {
+  uint32_t a = reinterpret_cast<uint32_t>(address);
+  return a >= Config::UserlandSRAMAddress && a < Config::UserlandSRAMAddress + Config::UserlandSRAMLength;
+}
+
+}
+}
+}

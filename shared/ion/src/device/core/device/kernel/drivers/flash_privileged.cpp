@@ -35,7 +35,7 @@ static FlashPolicy::Layout currentLayout() {
 
   // External apps: from the userland header, clamped to the allowed area.
   UserlandHeader * header = Board::userlandHeader();
-  if (header->isValid()) {
+  if (UserlandHeader::ValidAddress(reinterpret_cast<uint32_t>(header))) {
     uint32_t appsStart = reinterpret_cast<uint32_t>(header->externalAppsAddressFlash());
     uint32_t appsSize = header->externalAppsSizeFlash();
     if (appsSize > 0) {

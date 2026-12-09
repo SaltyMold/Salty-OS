@@ -1,4 +1,4 @@
-#include <shared-core/drivers/kernel_header.h>
+#include <shared/drivers/kernel_header.h>
 
 #ifndef PATCH_LEVEL
 #error This file expects PATCH_LEVEL to be defined
@@ -13,20 +13,11 @@ namespace Device {
 
 constexpr KernelHeader::KernelHeader() :
   m_header(Magic),
-  m_epsilonVersion{EPSILON_VERSION},
-  m_patchLevel{PATCH_LEVEL},
+  m_softwareVersion{EPSILON_VERSION},
+  m_commitHash{PATCH_LEVEL},
   m_footer(Magic) { }
 
 constexpr KernelHeader __attribute__((section(".kernel_header"),used)) k_kernelHeader;
 
 }
-
-const char * epsilonVersion() {
-  return Device::k_kernelHeader.epsilonVersion();
-}
-
-const char * patchLevel() {
-  return Device::k_kernelHeader.patchLevel();
-}
-
 }

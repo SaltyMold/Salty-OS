@@ -2,9 +2,9 @@
 #define ION_DEVICE_SHARED_USB_H
 
 #include <ion/keyboard.h>
-#include <shared-core/drivers/kernel_header.h>
+#include <shared/drivers/kernel_header.h>
 #include <shared-core/drivers/usb.h>
-#include <shared-core/drivers/userland_header.h>
+#include <shared/drivers/userland_header.h>
 #include <config/board.h>
 
 namespace Ion {

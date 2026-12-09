@@ -19,7 +19,7 @@
 #include <shared-core/drivers/random.h>
 #include <shared-core/drivers/reset.h>
 #include <shared/drivers/serial_number.h>
-#include <shared-core/drivers/svcall.h>
+#include <shared/drivers/svcall.h>
 #include <shared-core/drivers/usb.h>
 #include <string.h>
 
@@ -27,7 +27,7 @@
 
 #define MAKE_SVCALL_HANDLER_ENTRY(svcallhandler) reinterpret_cast<void *>(svcallhandler)
 
-void * const k_SVCallTable[SVC_NUMBER_OF_CALLS] = {
+void * const k_SVCallTable[SVC_EVENTS_SET_SPINNER_COLORS + 1] = {
   /*  0 */ MAKE_SVCALL_HANDLER_ENTRY(Ion::Device::Authentication::clearanceLevel),
   /*  1 */ MAKE_SVCALL_HANDLER_ENTRY(Ion::Device::Backlight::brightness),
   /*  2 */ MAKE_SVCALL_HANDLER_ENTRY(Ion::Device::Backlight::setBrightness),
@@ -236,7 +236,7 @@ void __attribute__((externally_visible)) svcall_handler(uint32_t processStackPoi
    * avoid computing dynamically its size.
    */
   // Step 1: avoid overflowing svc table
-  if (svcNumber >= SVC_NUMBER_OF_CALLS) {
+  if (svcNumber > SVC_EVENTS_SET_SPINNER_COLORS) {
     return;
   }
   // Step 2: no SVC requires authentication (the clearance level is always NumWorks)

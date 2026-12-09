@@ -1,8 +1,8 @@
 #ifndef ION_DEVICE_SHARED_DRIVERS_BOARD_UNPRIVILEGED_H
 #define ION_DEVICE_SHARED_DRIVERS_BOARD_UNPRIVILEGED_H
 
-#include <shared-core/drivers/kernel_header.h>
-#include <shared-core/drivers/userland_header.h>
+#include <shared/drivers/kernel_header.h>
+#include <shared/drivers/userland_header.h>
 #include <stdint.h>
 
 namespace Ion {

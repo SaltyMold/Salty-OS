@@ -1,6 +1,6 @@
 #include <shared-core/drivers/board_unprivileged.h>
 #include <config/board.h>
-#include <shared-core/drivers/kernel_header.h>
+#include <shared/drivers/kernel_header.h>
 
 namespace Ion {
 namespace Device {

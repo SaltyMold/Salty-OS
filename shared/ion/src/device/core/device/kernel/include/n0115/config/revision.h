@@ -2,7 +2,7 @@
 #define ION_DEVICE_N0115_SHARED_DRIVERS_CONFIG_REVISION_H
 
 /* Hardware differences of the n0115 compared to the n0110. See
- * ion/src/device/n0110/shared/drivers/config/revision.h. */
+ * shared/ion/src/device/core/device/kernel/include/n0110/config/revision.h. */
 
 namespace Ion {
 namespace Device {

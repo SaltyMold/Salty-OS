@@ -6,7 +6,7 @@
 #include <config/external_flash.h>
 #include <shared-core/drivers/external_flash_write.h>
 #include <shared-core/drivers/flash_privileged.h>
-#include <shared-core/drivers/flash_write_with_interruptions.h>
+#include <shared/drivers/flash_write_with_interruptions.h>
 
 namespace Ion {
 namespace Device {

@@ -15,7 +15,7 @@
 #include <shared-core/drivers/crc32.h>
 #include <shared-core/drivers/display.h>
 #include <shared-core/drivers/flash_privileged.h>
-#include <shared-core/drivers/flash_write_with_interruptions.h>
+#include <shared/drivers/flash_write_with_interruptions.h>
 #include <shared-core/drivers/random.h>
 #include <shared-core/drivers/reset.h>
 #include <shared/drivers/serial_number.h>

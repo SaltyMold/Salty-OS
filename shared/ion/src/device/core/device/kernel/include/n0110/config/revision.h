@@ -3,7 +3,7 @@
 
 /* Hardware differences between the calculator models sharing the n0110
  * sources. The n0115 provides its own version of this file in
- * ion/src/device/n0115/shared/drivers/config/revision.h, which takes
+ * shared/ion/src/device/core/device/kernel/include/n0115/config/revision.h, which takes
  * precedence over this one. */
 
 namespace Ion {

@@ -1,7 +1,7 @@
 #ifndef ION_DEVICE_KERNEL_KEYBOARD_H
 #define ION_DEVICE_KERNEL_KEYBOARD_H
 
-#include <shared/drivers/keyboard.h>
+#include <shared-core/drivers/keyboard.h>
 
 namespace Ion {
 namespace Device {

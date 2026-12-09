@@ -1,4 +1,4 @@
-#include <drivers/reset.h>
+#include <shared-core/drivers/reset.h>
 #include <kernel_shared/events.h>
 #include <kernel_shared/keyboard_queue.h>
 #include <ion/usb.h>
@@ -9,11 +9,11 @@
 #include <kernel/drivers/led.h>
 #include <kernel/drivers/power.h>
 #include <kernel/drivers/power_wake_policy.h>
-#include <regs/config/pwr.h>
-#include <regs/config/rcc.h>
-#include <regs/regs.h>
-#include <shared/drivers/battery.h>
-#include <shared/drivers/usb_privileged.h>
+#include <shared-core/regs/config/pwr.h>
+#include <shared-core/regs/config/rcc.h>
+#include <shared-core/regs/regs.h>
+#include <shared-core/drivers/battery.h>
+#include <shared-core/drivers/usb_privileged.h>
 
 namespace Ion {
 namespace Device {

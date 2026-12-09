@@ -1,7 +1,7 @@
 #include <kernel/drivers/compilation_flags.h>
-#include <shared/drivers/crc32.h>
-#include <shared/drivers/config/board.h>
-#include <drivers/config/board.h>
+#include <shared-core/drivers/crc32.h>
+#include <config/board.h>
+#include <config/board.h>
 
 namespace Ion {
 namespace Device {

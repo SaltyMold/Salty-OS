@@ -1,5 +1,5 @@
-#include <drivers/swd.h>
-#include <drivers/config/swd.h>
+#include <kernel/drivers/swd.h>
+#include <config/swd.h>
 
 namespace Ion {
 namespace Device {

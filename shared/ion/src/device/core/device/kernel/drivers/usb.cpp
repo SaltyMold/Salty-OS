@@ -1,4 +1,4 @@
-#include <shared/drivers/usb.h>
+#include <shared-core/drivers/usb.h>
 #include <kernel/drivers/board.h>
 #include <kernel/drivers/keyboard.h>
 #include <string.h>

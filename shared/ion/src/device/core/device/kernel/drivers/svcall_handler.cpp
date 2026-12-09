@@ -10,17 +10,17 @@
 #include <kernel/drivers/compilation_flags.h>
 #include <kernel/drivers/power.h>
 #include <kernel/drivers/timing.h>
-#include <shared/drivers/backlight.h>
-#include <shared/drivers/battery.h>
-#include <shared/drivers/crc32.h>
-#include <shared/drivers/display.h>
-#include <shared/drivers/flash_privileged.h>
-#include <shared/drivers/flash_write_with_interruptions.h>
-#include <shared/drivers/random.h>
-#include <shared/drivers/reset.h>
-#include <shared/drivers/serial_number.h>
-#include <shared/drivers/svcall.h>
-#include <shared/drivers/usb.h>
+#include <shared-core/drivers/backlight.h>
+#include <shared-core/drivers/battery.h>
+#include <shared-core/drivers/crc32.h>
+#include <shared-core/drivers/display.h>
+#include <shared-core/drivers/flash_privileged.h>
+#include <shared-core/drivers/flash_write_with_interruptions.h>
+#include <shared-core/drivers/random.h>
+#include <shared-core/drivers/reset.h>
+#include <shared-core/drivers/serial_number.h>
+#include <shared-core/drivers/svcall.h>
+#include <shared-core/drivers/usb.h>
 #include <string.h>
 
 //https://developer.arm.com/documentation/dui0471/m/handling-processor-exceptions/svc-handlers-in-c-and-assembly-language

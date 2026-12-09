@@ -1,5 +1,5 @@
 #include "timing.h"
-#include <drivers/config/clocks.h>
+#include <config/clocks.h>
 
 namespace Ion {
 namespace Device {

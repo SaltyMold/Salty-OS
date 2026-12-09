@@ -1,5 +1,5 @@
-#include <drivers/battery.h>
-#include <drivers/config/battery.h>
+#include <shared-core/drivers/battery.h>
+#include <config/battery.h>
 #include <kernel/drivers/battery_level.h>
 
 namespace Ion {

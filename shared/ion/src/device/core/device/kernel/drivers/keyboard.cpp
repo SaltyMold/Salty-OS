@@ -1,4 +1,4 @@
-#include <drivers/config/clocks.h>
+#include <config/clocks.h>
 #include <kernel/drivers/events.h>
 #include <kernel/drivers/keyboard.h>
 #include <kernel_shared/keyboard_queue.h>

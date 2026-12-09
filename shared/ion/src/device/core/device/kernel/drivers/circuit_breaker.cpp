@@ -1,9 +1,9 @@
-#include <drivers/cache.h>
-#include <drivers/circuit_breaker.h>
-#include <drivers/config/clocks.h>
+#include <shared-core/drivers/cache.h>
+#include <kernel/drivers/circuit_breaker.h>
+#include <config/clocks.h>
 #include <kernel/boot/isr.h>
 #include <kernel_shared/keyboard_queue.h>
-#include <regs/regs.h>
+#include <shared-core/regs/regs.h>
 #include <assert.h>
 #include <setjmp.h>
 #include <stddef.h>

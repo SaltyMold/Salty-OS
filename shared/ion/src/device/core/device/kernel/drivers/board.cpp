@@ -1,21 +1,21 @@
 #include "board.h"
 #include <boot/isr.h>
-#include <drivers/backlight.h>
-#include <drivers/battery.h>
-#include <drivers/config/clocks.h>
-#include <drivers/display.h>
-#include <drivers/events.h>
-#include <drivers/led.h>
-#include <drivers/swd.h>
-#include <drivers/timing.h>
-#include <drivers/usb_privileged.h>
+#include <shared-core/drivers/backlight.h>
+#include <shared-core/drivers/battery.h>
+#include <config/clocks.h>
+#include <shared-core/drivers/display.h>
+#include <kernel/drivers/events.h>
+#include <kernel/drivers/led.h>
+#include <kernel/drivers/swd.h>
+#include <kernel/drivers/timing.h>
+#include <shared-core/drivers/usb_privileged.h>
 #include <kernel/drivers/authentication.h>
 #include <kernel/drivers/circuit_breaker.h>
 #include <kernel/drivers/keyboard.h>
 #include <kernel/drivers/timing.h>
-#include <regs/regs.h>
-#include <shared/drivers/config/board.h>
-#include <shared/drivers/usb.h>
+#include <shared-core/regs/regs.h>
+#include <config/board.h>
+#include <shared-core/drivers/usb.h>
 
 namespace Ion {
 namespace Device {

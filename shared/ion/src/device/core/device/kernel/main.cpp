@@ -1,4 +1,4 @@
-#include <drivers/reset.h>
+#include <shared-core/drivers/reset.h>
 #include <kernel/drivers/authentication.h>
 #include <kernel/drivers/board.h>
 #include <kernel/drivers/cortex_control.h>

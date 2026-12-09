@@ -1,4 +1,4 @@
-#include <drivers/kernel_header.h>
+#include <shared-core/drivers/kernel_header.h>
 
 #ifndef PATCH_LEVEL
 #error This file expects PATCH_LEVEL to be defined

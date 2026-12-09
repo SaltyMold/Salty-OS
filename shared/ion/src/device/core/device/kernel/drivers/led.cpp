@@ -1,6 +1,6 @@
 #include <kernel/drivers/led.h>
-#include <drivers/config/led.h>
-#include <drivers/config/clocks.h>
+#include <config/led.h>
+#include <config/clocks.h>
 
 namespace Ion {
 namespace Device {

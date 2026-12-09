@@ -1,8 +1,8 @@
-#include <drivers/battery.h>
-#include <drivers/config/clocks.h>
-#include <drivers/config/keyboard.h>
-#include <drivers/display.h>
-#include <drivers/usb_privileged.h>
+#include <shared-core/drivers/battery.h>
+#include <config/clocks.h>
+#include <config/keyboard.h>
+#include <shared-core/drivers/display.h>
+#include <shared-core/drivers/usb_privileged.h>
 #include <ion/keyboard.h>
 #include <kernel_shared/keyboard_queue.h>
 #include <kernel_shared/events.h>

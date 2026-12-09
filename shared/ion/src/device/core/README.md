@@ -6,20 +6,19 @@ The kernel implements the SVC ABI expected by the Epsilon 26 userland.
 
 ## Layout
 
-The kernel is based on Epsilon 18 and therefore keeps its own internal layout.
-It is intentionally isolated from the modern userland sources:
-
-- `include/`: public Ion headers used by the kernel (Epsilon 18 API, extended
-  with the Salty events such as `Idle` and the spinner colors).
-- `kernel_shared/`: common Ion implementation compiled into the kernel
-  (events, keyboard, keyboard queue, CRC32).
-- `device/kernel/`: kernel entry point, drivers and linker scripts.
-- `device/shared/`: drivers shared by the kernel and the other Epsilon 18
-  firmware components (clocks, flash, display, USB, ...).
-- `device/n0110/`: n0110 platform code. The n0115 reuses it and only overrides
-  `device/n0115/shared/drivers/config/revision.h`.
-- `device/include/`: header search paths expected by the modern build system
-  (config files live under `device/n0110/shared/drivers/config`).
+- `device/kernel/`: kernel entry point, boot code, drivers and linker scripts.
+  The platform-specific files use the `_stm32f` suffix for the STM32F730 based
+  n0110 and n0115.
+- `device/kernel/include/`: platform configuration. The n0115 only overrides
+  `n0115/config/revision.h`; every other header falls back to `n0110/config`.
+- `device/kernel/flash/`: kernel linker scripts for slots A and B.
+- `device/shared-core/`: drivers and boot code shared by the kernel
+  components (clocks, flash, display, USB, power, ...).
+- `include/`: legacy Epsilon 18 public Ion headers used by the kernel. They are
+  kept temporarily and will be replaced by the modern `shared/ion/include`
+  headers in a later step.
+- `kernel_shared/`: legacy Epsilon 18 common Ion implementation (events,
+  keyboard, keyboard queue, CRC32). It will also be removed in a later step.
 
 The list of files compiled into the kernel and the linker flags live in
 `shared/ion/epsilon.device.kernel.mak`.

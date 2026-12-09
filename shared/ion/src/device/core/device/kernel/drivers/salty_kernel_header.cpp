@@ -1,4 +1,4 @@
-#include <shared/drivers/salty_kernel_header.h>
+#include <shared-core/drivers/salty_kernel_header.h>
 
 namespace Ion {
 namespace Device {

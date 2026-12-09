@@ -1,9 +1,9 @@
 #include "wakeup.h"
-#include <drivers/battery.h>
-#include <drivers/config/battery.h>
-#include <drivers/config/keyboard.h>
+#include <shared-core/drivers/battery.h>
+#include <config/battery.h>
+#include <config/keyboard.h>
 #include <kernel/drivers/keyboard.h>
-#include <regs/regs.h>
+#include <shared-core/regs/regs.h>
 
 namespace Ion {
 namespace Device {

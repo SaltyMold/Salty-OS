@@ -1,7 +1,7 @@
 #ifndef ION_DEVICE_KERNEL_DRIVERS_WAKE_UP_H
 #define ION_DEVICE_KERNEL_DRIVERS_WAKE_UP_H
 
-#include <shared/drivers/wakeup.h>
+#include <shared-core/drivers/wakeup.h>
 
 namespace Ion {
 namespace Device {

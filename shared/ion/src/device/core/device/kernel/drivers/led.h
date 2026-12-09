@@ -2,7 +2,7 @@
 #define ION_SRC_DEVICE_KERNEL_DRIVERS_LED_H
 
 #include <kandinsky/color.h>
-#include <shared/drivers/led.h>
+#include <shared-core/drivers/led.h>
 
 namespace Ion {
 namespace Device {

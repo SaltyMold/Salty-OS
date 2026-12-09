@@ -12,6 +12,10 @@
 #   - BIG_USERLAND=1   (slot A only)
 #       -> release/userland.onboarding.allow3rdparty.A.big_userland.n0110|n0115.dfu
 #
+# The Salty kernel is built for n0110 and n0115 (the only supported models):
+#       -> release/kernel.A.n0110|n0115.bin
+#       -> release/kernel.B.n0110|n0115.bin
+#
 # The web simulator is built too (PLATFORM=web, target epsilon.html):
 #       -> release/epsilon.html and release/epsilon.js
 #   (names are kept as is: epsilon.html loads epsilon.js by name)
@@ -29,6 +33,9 @@ RELEASE_DIR="$ROOT_DIR/release"
 BASE_TARGET="userland.onboarding.allow3rdparty"
 EXTENSION="dfu"
 DEFAULT_PLATFORMS=(n0120 n0115 n0110 web)
+
+# Platforms for which the Salty kernel can be built.
+KERNEL_PLATFORMS=(n0110 n0115)
 
 # Platforms built with extra flags (CUSTOM_KERNEL / BIG_USERLAND), whose
 # output must be wiped when the flags change, since make does not track it.
@@ -50,6 +57,15 @@ fi
 is_flagged() {
   local p
   for p in "${FLAGGED_PLATFORMS[@]}"; do
+    [ "$p" = "$1" ] && return 0
+  done
+  return 1
+}
+
+# is_kernel_platform <platform>: returns 0 if the Salty kernel supports it
+is_kernel_platform() {
+  local p
+  for p in "${KERNEL_PLATFORMS[@]}"; do
     [ "$p" = "$1" ] && return 0
   done
   return 1
@@ -105,6 +121,27 @@ build_variant() {
   done
 }
 
+# build_kernel <platform>: builds the Salty kernel and copies the raw binaries
+# to release/ as kernel.A.<platform>.bin and kernel.B.<platform>.bin.
+build_kernel() {
+  local platform="$1"
+  local slot built released
+
+  echo "==> Building kernel.A and kernel.B for $platform"
+  make -j"$JOBS" PLATFORM="$platform" kernel.A.bin kernel.B.bin
+
+  for slot in A B; do
+    built="output/release/$platform/kernel/kernel.$slot.bin"
+    if [ ! -f "$built" ]; then
+      echo "Error: $EPSILON_DIR/$built was not generated" >&2
+      exit 1
+    fi
+    released="$RELEASE_DIR/kernel.$slot.$platform.bin"
+    cp "$built" "$released"
+    echo "==> $released"
+  done
+}
+
 # build_web: web simulator, generates epsilon.html and epsilon.js
 build_web() {
   echo "==> Building epsilon.html for web"
@@ -137,6 +174,12 @@ for platform in "${PLATFORMS[@]}"; do
 
     # Big userland, slot A only
     build_variant "$platform" "big_userland" "A" BIG_USERLAND=1
+  fi
+
+  # The kernel is built last: build_variant cleans output/release/<platform>
+  # when CUSTOM_KERNEL or BIG_USERLAND changes.
+  if is_kernel_platform "$platform"; then
+    build_kernel "$platform"
   fi
 done
 

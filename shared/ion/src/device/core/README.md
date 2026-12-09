@@ -11,9 +11,11 @@ The kernel implements the SVC ABI expected by the Epsilon 26 userland.
   shared by the n0110 and n0115.
 - `device/kernel/include/`: platform configuration. The n0115 only overrides
   `n0115/config/revision.h`; every other header falls back to `n0110/config`.
+  The configuration is flat: each platform header contains all its constants.
 - `device/kernel/flash/`: kernel linker scripts for slots A and B.
-- `device/shared-core/`: drivers and boot code shared by the kernel
-  components (clocks, flash, display, USB, power, ...).
+- `device/shared-core/`: kernel drivers shared by the components (clocks,
+  flash, display, USB, power, ...). The boot code (`rt0`, `ssp`) is the modern
+  shared implementation from `shared/ion/src/device/shared/boot`.
 
 The kernel uses the modern Ion public headers from `shared/ion/include` and the
 common Ion implementation from `shared/ion/src/shared` (events, keyboard,

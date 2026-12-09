@@ -18,7 +18,7 @@
 #include <shared-core/drivers/flash_write_with_interruptions.h>
 #include <shared-core/drivers/random.h>
 #include <shared-core/drivers/reset.h>
-#include <shared-core/drivers/serial_number.h>
+#include <shared/drivers/serial_number.h>
 #include <shared-core/drivers/svcall.h>
 #include <shared-core/drivers/usb.h>
 #include <string.h>

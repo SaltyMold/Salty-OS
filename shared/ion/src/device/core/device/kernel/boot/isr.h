@@ -1,7 +1,18 @@
 #ifndef ION_DEVICE_KERNEL_BOOT_ISR_H
 #define ION_DEVICE_KERNEL_BOOT_ISR_H
 
-#include <shared-core/boot/isr.h>
+#define INITIALISATION_VECTOR_SIZE 0x71
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+void start();
+void abort();
+
+#ifdef __cplusplus
+}
+#endif
 #include <stdint.h>
 
 #ifdef __cplusplus

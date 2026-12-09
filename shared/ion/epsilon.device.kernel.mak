@@ -50,14 +50,18 @@ $(addprefix device/core/device/kernel/, \
   drivers/wakeup.cpp \
   main.cpp \
 ) \
-$(addprefix device/core/device/shared-core/boot/, \
+$(addprefix device/shared/boot/, \
   rt0.cpp \
+  rt0_no_init_array.cpp \
   ssp.c \
+) \
+$(addprefix device/shared/drivers/, \
+  base64.cpp \
+  serial_number.cpp \
 ) \
 $(addprefix device/core/device/shared-core/drivers/, \
   backlight.cpp \
   backlight_advanced.cpp \
-  base64.cpp \
   battery.cpp \
   battery_charge.cpp \
   board_frequency.cpp \
@@ -78,7 +82,6 @@ $(addprefix device/core/device/shared-core/drivers/, \
   power_configuration.cpp \
   random.cpp \
   reset.cpp \
-  serial_number.cpp \
   timing.cpp \
   trampoline.cpp \
   usb.cpp \

@@ -1,13 +1,20 @@
 #ifndef ION_DEVICE_N0110_CONFIG_INTERNAL_FLASH_H
 #define ION_DEVICE_N0110_CONFIG_INTERNAL_FLASH_H
 
-#include <config/internal_flash_common.h>
 #include <shared-core/regs/regs.h>
 
 namespace Ion {
 namespace Device {
 namespace InternalFlash {
 namespace Config {
+
+constexpr static uint32_t OTPStartAddress = 0x1FF07800;
+constexpr static uint32_t OTPLocksAddress = 0x1FF07A00;
+constexpr static int NumberOfOTPBlocks = 16;
+constexpr static uint32_t OTPBlockSize = 0x20;
+constexpr uint32_t OTPAddress(int block, int index) { return OTPStartAddress + block * OTPBlockSize + index * sizeof(uint32_t); };
+constexpr uint32_t OTPLockAddress(int block) { return OTPLocksAddress + block; }
+
 
 constexpr static int NumberOfForbiddenFirstSectors = 2;
 constexpr static uint32_t StartAddress = 0x08000000;

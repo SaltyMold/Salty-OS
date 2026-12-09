@@ -1,6 +1,6 @@
 #include <shared-core/drivers/reset.h>
-#include <kernel_shared/events.h>
-#include <kernel_shared/keyboard_queue.h>
+#include <ion/src/shared/events.h>
+#include <ion/src/shared/keyboard_queue.h>
 #include <ion/usb.h>
 #include <kernel/drivers/authentication.h>
 #include <kernel/drivers/board.h>
@@ -139,7 +139,7 @@ void suspend(bool checkIfOnOffKeyReleased) {
    * down, without queueing or preempting on it. */
   Keyboard::scan();
   Ion::Keyboard::popState();
-  Ion::Events::resetPendingKeyboardState();
+  Ion::Events::resetPreemptiveKeyboardState();
   Keyboard::Queue::sharedQueue()->push(Ion::Keyboard::State(Ion::Keyboard::Key::OnOff));
 }
 

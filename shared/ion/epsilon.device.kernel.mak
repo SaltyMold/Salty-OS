@@ -2,9 +2,8 @@
 # branch) into the modern shared/ion tree.
 #
 # The source layout follows the modern device/core/device/{kernel,shared-core,
-# include} organisation. The kernel still carries its own Epsilon 18 public
-# headers and shared Ion sources for now (see the include directories below);
-# they are removed in a later step of the refactor.
+# include} organisation. The kernel uses the modern Ion public headers and the
+# common Ion sources from shared/ion/src/shared.
 
 _kernel_core := $(PATH_ion)/src/device/core
 
@@ -88,30 +87,26 @@ $(addprefix device/core/device/shared-core/drivers/, \
   usb_unprivileged.cpp \
   wakeup.cpp \
 ) \
-$(addprefix device/core/kernel_shared/, \
-  crc32_eat_byte.cpp \
+$(addprefix shared/, \
   events.cpp \
   events_modifier.cpp \
   keyboard.cpp \
   keyboard_queue.cpp \
-  keyboard/layout_B3/layout_events.cpp \
+  layout_events/$(ION_variant)/layout_events.cpp \
 )
 
 _kernel_include_dirs := \
-  $(_kernel_core)/include \
   $(_kernel_core) \
   $(_kernel_core)/device/kernel/include/$(PLATFORM) \
   $(_kernel_core)/device/kernel/include/n0110 \
   $(_kernel_core)/device/kernel \
   $(_kernel_core)/device/shared-core \
   $(_kernel_core)/device \
-  $(_kernel_core)/include/ion/keyboard \
-  $(_kernel_core)/include/ion/keyboard/layout_B3
 
-# The headers of the legacy kernel must take precedence over the modern Ion
-# headers for the kernel objects only. This rule is parsed while importing the
-# ion module, i.e. before the goal adds the public -I flags, so these paths are
-# searched first.
+# Kernel-private configuration and driver headers must take precedence over
+# the public ones. This rule is parsed while importing the ion module, i.e.
+# before the goal adds the public -I flags, so these paths are searched
+# first.
 $(call all_targets_named,kernel/kernel%$(EXECUTABLE_EXTENSION)): SFLAGS += $(addprefix -I,$(_kernel_include_dirs))
 
 # Version information embedded in the kernel header. Keep the ABI version of

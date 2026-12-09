@@ -1,5 +1,5 @@
 #include <shared-core/drivers/crc32.h>
-#include <kernel_shared/crc32_eat_byte.h>
+#include <omg/memory.h>
 #include <shared-core/regs/regs.h>
 
 namespace Ion {
@@ -37,7 +37,7 @@ uint32_t crc32Byte(const uint8_t * data, size_t length) {
 #else
   result = CRC.DR_WordAccess()->get();
   while (data < end) {
-    result = Ion::crc32EatByte(result, *data++);
+    result = OMG::Memory::crc32EatByte(result, *data++);
   }
 #endif
 

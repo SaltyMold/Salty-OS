@@ -41,7 +41,7 @@
  *  means the corresponding key is pressed.
  */
 
-#include <kernel_shared/keyboard.h>
+#include <ion/src/shared/keyboard.h>
 #include <shared-core/drivers/keyboard.h>
 
 namespace Ion {

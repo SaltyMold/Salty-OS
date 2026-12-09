@@ -2,7 +2,7 @@
 #include <kernel/drivers/circuit_breaker.h>
 #include <config/clocks.h>
 #include <kernel/boot/isr.h>
-#include <kernel_shared/keyboard_queue.h>
+#include <ion/src/shared/keyboard_queue.h>
 #include <shared-core/regs/regs.h>
 #include <assert.h>
 #include <setjmp.h>

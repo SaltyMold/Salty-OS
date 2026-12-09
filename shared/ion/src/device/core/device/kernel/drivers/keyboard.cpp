@@ -1,7 +1,7 @@
 #include <config/clocks.h>
 #include <kernel/drivers/events.h>
 #include <kernel/drivers/keyboard.h>
-#include <kernel_shared/keyboard_queue.h>
+#include <ion/src/shared/keyboard_queue.h>
 
 namespace Ion {
 namespace Device {

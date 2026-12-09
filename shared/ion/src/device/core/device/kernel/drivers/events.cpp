@@ -4,9 +4,9 @@
 #include <shared-core/drivers/display.h>
 #include <shared-core/drivers/usb_privileged.h>
 #include <ion/keyboard.h>
-#include <kernel_shared/keyboard_queue.h>
-#include <kernel_shared/events.h>
-#include <kernel_shared/events_modifier.h>
+#include <ion/src/shared/keyboard_queue.h>
+#include <ion/src/shared/events.h>
+#include <ion/src/shared/events_modifier.h>
 #include <ion/usb.h>
 #include <kernel/drivers/board.h>
 #include <kernel/drivers/circuit_breaker.h>
@@ -16,24 +16,21 @@
 #include <kernel/drivers/timing.h>
 #include <algorithm>
 #include <assert.h>
-#include <layout_events.h>
+#include <ion/keyboard/layout_events.h>
 #include <limits.h>
 
 namespace Ion {
 namespace Events {
 
-// ion/src/shared/events.h
-
-Keyboard::State sPreemtiveState(0);
+Keyboard::State sPreemptiveState(0);
 /* Last non-empty keyboard state seen since the last call to handlePreemption.
  * Any key interrupts the AnyKey checkpoint, and not only the preemptive ones. */
 Keyboard::State sAnyKeyState(0);
-bool sStalling = false;
 
 bool handlePreemption(bool stalling) {
-  Ion::Keyboard::State currentPreemptiveState = sPreemtiveState;
+  Ion::Keyboard::State currentPreemptiveState = sPreemptiveState;
   Ion::Keyboard::State currentAnyKeyState = sAnyKeyState;
-  sPreemtiveState = Ion::Keyboard::State(0);
+  sPreemptiveState = Ion::Keyboard::State(0);
   sAnyKeyState = Ion::Keyboard::State(0);
 
   if (currentPreemptiveState.keyDown(Keyboard::Key::Home)) {
@@ -134,7 +131,7 @@ bool waitForInterruptingEvent(int maximumDelay, int * timeout) {
      * optimize the interval of time the execution is stopped. */
     asm("wfi");
     elapsedTime = static_cast<int>(Ion::Timing::millis() - startTime);
-    if (!Device::Keyboard::Queue::sharedQueue()->isEmpty()) {
+    if (!Ion::Keyboard::Queue::sharedQueue()->isEmpty()) {
       eventOccurred = true;
       break;
     }
@@ -144,25 +141,23 @@ bool waitForInterruptingEvent(int maximumDelay, int * timeout) {
   return eventOccurred;
 }
 
-void resetPendingKeyboardState() {
-  sPreemtiveState = Ion::Keyboard::State(0);
+void resetPreemptiveKeyboardState() {
+  sPreemptiveState = Ion::Keyboard::State(0);
   sAnyKeyState = Ion::Keyboard::State(0);
 }
 
-void setPendingKeyboardStateIfPreemtive(Keyboard::State state) {
+void setPreemptiveKeyboardState(Keyboard::State state) {
   if (state.keyDown(Ion::Keyboard::Key::Home) || state.keyDown(Ion::Keyboard::Key::Back) || state.keyDown(Ion::Keyboard::Key::OnOff)) {
-    sPreemtiveState = state;
+    sPreemptiveState = state;
   }
   if (state != Ion::Keyboard::State(0)) {
     sAnyKeyState = state;
   }
 }
 
-// ion/include/ion/events.h
+void openURL(const char* url) {}
 
-const char * Event::text() const {
-  return defaultText();
-}
+const char* Event::text() const { return defaultText(); }
 
 }
 }
@@ -215,6 +210,14 @@ void shutdownInterruptions() {
 }
 
 void init() {
+  static bool sSharedStateIsInitialized = false;
+  if (!sSharedStateIsInitialized) {
+    Ion::Events::SharedModifierState.init();
+    Ion::Events::SharedState.init();
+    sSharedStateIsInitialized = true;
+  } else {
+    Ion::Events::resetKeyboardState();
+  }
   initInterruptions();
 }
 
@@ -361,14 +364,14 @@ void stall() {
 
   /* Flush keyboard state to push preemptive state only, to avoid delayed
    * reaction. HandlePreemption will flush it again if necessary. */
-  Keyboard::Queue::sharedQueue()->flush(false);
+  Ion::Keyboard::Queue::sharedQueue()->flush();
   /* The state of the key that will interrupt the AnyKey checkpoint is kept in
    * the queue: the key will be handled once the execution has jumped back. */
-  Ion::Keyboard::State pendingState = Ion::Events::sPreemtiveState;
+  Ion::Keyboard::State pendingState = Ion::Events::sPreemptiveState;
   if (pendingState == Ion::Keyboard::State(0) && Device::CircuitBreaker::hasCheckpoint(Ion::CircuitBreaker::CheckpointType::AnyKey)) {
     pendingState = Ion::Events::sAnyKeyState;
   }
-  Keyboard::Queue::sharedQueue()->push(pendingState);
+  Ion::Keyboard::Queue::sharedQueue()->push(pendingState);
 
   if (Ion::Events::handlePreemption(true)) {
     return;

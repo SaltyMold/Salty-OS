@@ -50,9 +50,10 @@ class ThemeManager {
   // *localY is set to the row's index within that returned buffer.
   // Returns nullptr if there is no wallpaper or globalY is out of range.
   //
-  // The buffer is a single shared cache reused by every caller (AppCell,
-  // Controller, ...) and is only valid until the next call to this
-  // function - copy out what you need (memcpy) before calling again.
+  // The buffer comes from a small multi-slot LRU cache shared by every
+  // caller (AppCell, Controller, ...); it stays valid until the slot is
+  // recycled by a later call - copy out what you need (memcpy) before
+  // calling again.
   static const KDColor* wallpaperChunkContaining(int globalY, int* localY);
 
   // --- Icons of the CURRENTLY SELECTED theme --------------------------
@@ -75,10 +76,11 @@ class ThemeManager {
   //   nullptr if the size of the blob does not match iconWidth * iconHeight or
   //   it is not aligned on k_iconAlignment bytes.
   // - LZ4 (ThemeIconFormatLZ4): the icon is decompressed (and cached) into a
-  //   shared static buffer. Same single-shared-buffer caching contract as
-  //   wallpaperChunkContaining: copy out what you need before calling again
-  //   for a different icon/theme. nullptr if iconWidth * iconHeight is not the
-  //   fixed icon size (Home::AppCell::k_iconWidth * k_iconHeight).
+  //   slot of a small multi-slot LRU cache. Same caching contract as
+  //   wallpaperChunkContaining: copy out what you need before the slot may be
+  //   recycled by a later call for a different icon/theme. nullptr if
+  //   iconWidth * iconHeight is not the fixed icon size
+  //   (Home::AppCell::k_iconWidth * k_iconHeight).
   static constexpr uintptr_t k_iconAlignment = 4;
   static const KDColor* iconPixels(int iconIndex, int iconWidth, int iconHeight);
 

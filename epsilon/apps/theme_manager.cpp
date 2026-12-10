@@ -152,33 +152,141 @@ const WallpaperBlobHeader* wallpaperBlobHeader(const ThemeEntry* e) {
 }
 
 // Icons all have the same fixed size (the one of the home screen's AppCell).
-// The buffer is only used for LZ4 icons, see ThemeIconFormatLZ4.
+// The icon cache slots are only used for LZ4 icons, see ThemeIconFormatLZ4.
 constexpr int k_iconBufferPixels =
     Home::AppCell::k_iconWidth * Home::AppCell::k_iconHeight;
 
-/* The wallpaper chunk and icon buffers are pure decompression caches (~16 KiB
- * together). They are linked at the very start of the external apps RAM range
- * (see userland_shared.ld) instead of in the protected bss, so that this RAM is
+/* The wallpaper chunk and icon buffers are pure decompression caches. They
+ * are linked at the very start of the external apps RAM range (see
+ * userland_shared.ld) instead of in the protected bss, so that this RAM is
  * available to external apps. Anything in that range can be overwritten by an
  * external app: the caches are therefore invalidated when it exits (see
  * ThemeManager::invalidateCaches). The cache indices stay in the protected
  * area, they are only trusted while the matching buffer is known to be valid.
- * The icon buffer is only written for themes whose icons are LZ4 compressed:
- * raw icons are read straight from flash and never go through it. */
+ * The icon buffers are only written for themes whose icons are LZ4 compressed:
+ * raw icons are read straight from flash and never go through them.
+ *
+ * Both caches are multi-slot LRU instead of single-entry: a Home redraw walks
+ * several wallpaper chunks (background, then each cell's icon corners and name
+ * band, 3 cells per row reusing the same chunks) and up to 6 icons (2 rows of
+ * 3 reusable cells), so a 1-entry cache misses on almost every request and
+ * re-decompresses constantly. Slot counts are capped by the SRAM link layout:
+ * .bss.$theme_cache shares the external apps RAM range with the Apps storage,
+ * the Poincare pool (~46 KiB) and the tree stack, and the linker only leaves
+ * ~26 KiB for these buffers before .bss runs into the heap marker. Current
+ * sizes: 1 chunk slot x 320x16 px x 2 B = 10240 B, 2 icon slots x 55x56 px x
+ * 2 B = 12320 B (22560 B together). Bump them only if other .bss consumers
+ * shrink - a larger cache fails the link in userland_shared.ld (.heap). */
 #if PLATFORM_DEVICE
 #define THEME_CACHE_SECTION __attribute__((section(".bss.$theme_cache")))
 #else
 #define THEME_CACHE_SECTION
 #endif
 
-THEME_CACHE_SECTION KDColor s_chunkBuffer[k_maxChunkWidth * k_maxChunkHeight];
-THEME_CACHE_SECTION KDColor s_iconBuffer[k_iconBufferPixels];
+constexpr int k_chunkCacheSlots = 1;
+constexpr int k_iconCacheSlots = 2;
 
-int s_cachedChunkThemeIndex = -1;
-int s_cachedChunkIndex = -1;
-int s_cachedChunkTop = 0;
-int s_cachedIconThemeIndex = -1;
-int s_cachedIconIndex = -1;
+THEME_CACHE_SECTION KDColor s_chunkBuffers[k_chunkCacheSlots]
+                                           [k_maxChunkWidth * k_maxChunkHeight];
+THEME_CACHE_SECTION KDColor s_iconBuffers[k_iconCacheSlots][k_iconBufferPixels];
+
+struct ChunkCacheSlot {
+  int themeIndex = -1;
+  int chunkIndex = -1;
+  int chunkTop = 0;
+  uint32_t lastUse = 0;
+};
+
+struct IconCacheSlot {
+  int themeIndex = -1;
+  int iconIndex = -1;
+  uint32_t lastUse = 0;
+};
+
+ChunkCacheSlot s_chunkCache[k_chunkCacheSlots];
+IconCacheSlot s_iconCache[k_iconCacheSlots];
+uint32_t s_cacheClock = 0;
+
+/* Next LRU timestamp. On (practically unreachable) wraparound, reset every
+ * timestamp so the relative order stays meaningful. */
+uint32_t tickCacheClock() {
+  if (++s_cacheClock != 0) {
+    return s_cacheClock;
+  }
+  for (auto& slot : s_chunkCache) {
+    slot.lastUse = 0;
+  }
+  for (auto& slot : s_iconCache) {
+    slot.lastUse = 0;
+  }
+  s_cacheClock = 1;
+  return s_cacheClock;
+}
+
+/* Slot holding (themeIndex, chunkIndex), or the least recently used slot to
+ * recycle on a miss. *hit is set when the slot already holds the chunk. */
+int acquireChunkSlot(int themeIndex, int chunkIndex, int chunkTop, bool* hit) {
+  const uint32_t now = tickCacheClock();
+  int victim = 0;
+  for (int i = 0; i < k_chunkCacheSlots; i++) {
+    ChunkCacheSlot& slot = s_chunkCache[i];
+    if (slot.themeIndex == themeIndex && slot.chunkIndex == chunkIndex) {
+      slot.lastUse = now;
+      *hit = true;
+      return i;
+    }
+    if (slot.lastUse < s_chunkCache[victim].lastUse) {
+      victim = i;
+    }
+  }
+  ChunkCacheSlot& slot = s_chunkCache[victim];
+  slot.themeIndex = themeIndex;
+  slot.chunkIndex = chunkIndex;
+  slot.chunkTop = chunkTop;
+  slot.lastUse = now;
+  *hit = false;
+  return victim;
+}
+
+/* Same, for the slot holding (themeIndex, iconIndex). */
+int acquireIconSlot(int themeIndex, int iconIndex, bool* hit) {
+  const uint32_t now = tickCacheClock();
+  int victim = 0;
+  for (int i = 0; i < k_iconCacheSlots; i++) {
+    IconCacheSlot& slot = s_iconCache[i];
+    if (slot.themeIndex == themeIndex && slot.iconIndex == iconIndex) {
+      slot.lastUse = now;
+      *hit = true;
+      return i;
+    }
+    if (slot.lastUse < s_iconCache[victim].lastUse) {
+      victim = i;
+    }
+  }
+  IconCacheSlot& slot = s_iconCache[victim];
+  slot.themeIndex = themeIndex;
+  slot.iconIndex = iconIndex;
+  slot.lastUse = now;
+  *hit = false;
+  return victim;
+}
+
+void invalidateChunkCache() {
+  for (auto& slot : s_chunkCache) {
+    slot.themeIndex = -1;
+    slot.chunkIndex = -1;
+    slot.chunkTop = 0;
+    slot.lastUse = 0;
+  }
+}
+
+void invalidateIconCache() {
+  for (auto& slot : s_iconCache) {
+    slot.themeIndex = -1;
+    slot.iconIndex = -1;
+    slot.lastUse = 0;
+  }
+}
 
 }  // namespace
 
@@ -195,11 +303,8 @@ bool ThemeManager::wallpaperInfo(const ThemeEntry* e, WallpaperInfo* info) {
 }
 
 void ThemeManager::invalidateCaches() {
-  s_cachedChunkThemeIndex = -1;
-  s_cachedChunkIndex = -1;
-  s_cachedChunkTop = 0;
-  s_cachedIconThemeIndex = -1;
-  s_cachedIconIndex = -1;
+  invalidateChunkCache();
+  invalidateIconCache();
 }
 
 bool ThemeManager::hasWallpaper() {
@@ -240,8 +345,11 @@ const KDColor* ThemeManager::wallpaperChunkContaining(int globalY, int* localY) 
     return nullptr;
   }
 
-  if (s_cachedChunkThemeIndex != s_selectedTheme ||
-      s_cachedChunkIndex != chunkIndex) {
+  int chunkTop = chunkIndex * (int)header->chunkRows;
+
+  bool hit = false;
+  const int slot = acquireChunkSlot(s_selectedTheme, chunkIndex, chunkTop, &hit);
+  if (!hit) {
     const uint8_t* blobStart = reinterpret_cast<const uint8_t*>(header);
     const uint32_t* offsets = reinterpret_cast<const uint32_t*>(
         blobStart + sizeof(WallpaperBlobHeader));
@@ -249,7 +357,6 @@ const KDColor* ThemeManager::wallpaperChunkContaining(int globalY, int* localY) 
     const uint8_t* chunksData =
         reinterpret_cast<const uint8_t*>(sizes + header->chunkCount);
 
-    int chunkTop = chunkIndex * (int)header->chunkRows;
     int chunkRows = (int)header->height - chunkTop;
     if (chunkRows > (int)header->chunkRows) {
       chunkRows = (int)header->chunkRows;
@@ -257,16 +364,12 @@ const KDColor* ThemeManager::wallpaperChunkContaining(int globalY, int* localY) 
     int dstSize = chunkRows * (int)header->width * sizeof(KDColor);
 
     OMG::Memory::Decompress(chunksData + offsets[chunkIndex],
-                            reinterpret_cast<uint8_t*>(s_chunkBuffer),
+                            reinterpret_cast<uint8_t*>(s_chunkBuffers[slot]),
                             sizes[chunkIndex], dstSize);
-
-    s_cachedChunkThemeIndex = s_selectedTheme;
-    s_cachedChunkIndex = chunkIndex;
-    s_cachedChunkTop = chunkTop;
   }
 
-  *localY = globalY - s_cachedChunkTop;
-  return s_chunkBuffer;
+  *localY = globalY - s_chunkCache[slot].chunkTop;
+  return s_chunkBuffers[slot];
 }
 
 /* Icons -------------------------------------------------------------------
@@ -280,8 +383,9 @@ const KDColor* ThemeManager::wallpaperChunkContaining(int globalY, int* localY) 
  *   asked by the caller.
  * - ThemeIconFormatLZ4: a single flat LZ4 block of those same pixels, made
  *   with the same lz4_compress() as the wallpaper chunks. It is smaller in
- *   flash, but iconPixels() has to decompress it into a RAM buffer (cached
- *   until another icon is asked for).
+ *   flash, but iconPixels() has to decompress it into a RAM cache slot
+ *   (kept in a small multi-slot LRU cache, so recently shown icons are not
+ *   decompressed again on the next redraw).
  *
  * Width/height are not stored in the blob - the firmware and the theme
  * generator both assume the fixed builtin icon size (passed in by the
@@ -439,20 +543,19 @@ const KDColor* ThemeManager::iconPixels(int iconIndex, int iconWidth,
     return reinterpret_cast<const KDColor*>(address);
   }
 
-  // ThemeIconFormatLZ4: decompress into the shared icon buffer, which has
-  // exactly the size of an icon.
-  if (size == 0 || rawSize != sizeof(s_iconBuffer)) {
+  // ThemeIconFormatLZ4: decompress into one slot of the icon cache, whose
+  // slots have exactly the size of an icon.
+  if (size == 0 || rawSize != sizeof(s_iconBuffers[0])) {
     return nullptr;
   }
-  if (s_cachedIconThemeIndex != s_selectedTheme ||
-      s_cachedIconIndex != iconIndex) {
+  bool hit = false;
+  const int slot = acquireIconSlot(s_selectedTheme, iconIndex, &hit);
+  if (!hit) {
     OMG::Memory::Decompress(reinterpret_cast<const uint8_t*>(areaBase() + offset),
-                            reinterpret_cast<uint8_t*>(s_iconBuffer), size,
+                            reinterpret_cast<uint8_t*>(s_iconBuffers[slot]), size,
                             rawSize);
-    s_cachedIconThemeIndex = s_selectedTheme;
-    s_cachedIconIndex = iconIndex;
   }
-  return s_iconBuffer;
+  return s_iconBuffers[slot];
 }
 
 void ThemeManager::refreshTheme(AppsWindow* window) {

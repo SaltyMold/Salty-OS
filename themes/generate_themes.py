@@ -98,6 +98,10 @@ same Theme Area can use different formats:
     RAM each time it is drawn.
 
 The wallpaper is always LZ4: it is too big to be stored raw for several themes.
+Only the first WALLPAPER_VISIBLE_ROWS rows are kept: the firmware samples
+wallpaper rows [0, 222) only (the 240 px screen minus the 18 px title bar,
+Metric::TitleBarHeight), so rows past 222 of a taller PNG are never displayed
+and are cropped instead of stored.
 
 All offset fields inside a ThemeEntry (wallpaperOffset, paletteOffset,
 iconOffsets[i]) are ABSOLUTE byte offsets from the start of the Theme Area
@@ -165,6 +169,11 @@ ENTRY_FORMAT = f"<{THEME_NAME_LENGTH}sBBBBBBBBIIII{THEME_ICON_COUNT}I{THEME_ICON
 ENTRY_SIZE = struct.calcsize(ENTRY_FORMAT)  # 132
 
 WALLPAPER_FILE = "wallpaper.png"
+
+# Rows of the wallpaper the firmware can ever sample: Ion::Display::Height
+# (240) - Metric::TitleBarHeight (18). Content (Home) starts below the title
+# bar, so a 240-row PNG's last 18 rows are never displayed; crop them off.
+WALLPAPER_VISIBLE_ROWS = 222
 
 # Known theme variables: name -> (default, min, max). generate_themes.py
 # rejects any name in the "variables" of a theme that isn't listed here, and any
@@ -354,6 +363,12 @@ def png_to_lz4_wallpaper_blob(png_path: Path, chunk_height: int = 16) -> tuple[b
                  <compressed chunks back to back>
     """
     width, height, rgb565_data = png_to_rgb565(png_path)
+
+    # Crop rows the firmware never samples (see WALLPAPER_VISIBLE_ROWS): the
+    # blob then mirrors exactly what wallpaperChunkContaining() can return.
+    if height > WALLPAPER_VISIBLE_ROWS:
+        height = WALLPAPER_VISIBLE_ROWS
+        rgb565_data = rgb565_data[: height * width * 2]
     raw_size = len(rgb565_data)
 
     row_size = width * 2
